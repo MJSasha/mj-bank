@@ -44,7 +44,13 @@ internal data class FreedomPurchase(
     val attempt: FreedomAttempt? = null,
 )
 
-internal data class FreedomAttempt(val after: Long, val account: String, val debit: BigDecimal, val statementId: String)
+internal data class FreedomAttempt(
+    val after: Long,
+    val account: String,
+    val debit: BigDecimal,
+    val statementId: String,
+    val category: FreedomCategoryChoice? = null,
+)
 
 internal class FreedomInbox(private val context: Context) {
     val prefs = context.getSharedPreferences("freedom_inbox", Context.MODE_PRIVATE)
@@ -65,7 +71,10 @@ internal class FreedomInbox(private val context: Context) {
         val json = (raw as? String)?.let(::JSONObject) ?: return@mapNotNull null
         val attempt = json.optJSONObject("attempt")?.let {
             FreedomAttempt(it.getLong("after"), it.getString("account"), it.getString("debit").toBigDecimal(),
-                it.getString("statement"))
+                it.getString("statement"), if (it.has("tag")) {
+                    FreedomCategoryChoice(it.takeUnless { saved -> saved.isNull("tag") }?.getString("tag"),
+                        FreedomCategorySource.Manual)
+                } else null)
         }
         FreedomPurchase(
             id, json.getString("merchant"),
@@ -90,11 +99,13 @@ internal class FreedomInbox(private val context: Context) {
     fun startAttempt(purchase: FreedomPurchase, attempt: FreedomAttempt): Boolean {
         if (prefs.contains("used:${attempt.statementId}")) return false
         val json = JSONObject(prefs.getString(purchase.id, null) ?: return false)
-        json.put("attempt", JSONObject()
+        val savedAttempt = JSONObject()
             .put("after", attempt.after)
             .put("account", attempt.account)
             .put("debit", attempt.debit.toPlainString())
-            .put("statement", attempt.statementId))
+            .put("statement", attempt.statementId)
+        attempt.category?.let { savedAttempt.put("tag", it.id ?: JSONObject.NULL) }
+        json.put("attempt", savedAttempt)
         return prefs.edit().putString(purchase.id, json.toString())
             .putBoolean("used:${attempt.statementId}", true).commit()
     }

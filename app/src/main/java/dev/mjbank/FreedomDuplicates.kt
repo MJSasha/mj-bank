@@ -11,6 +11,7 @@ internal data class ExistingFreedomExpense(
     val merchant: String,
     val originalAmount: BigDecimal?,
     val originalInstrument: Int?,
+    val tags: Set<String> = emptySet(),
 )
 
 internal data class FreedomDuplicate(val expense: ExistingFreedomExpense, val corroborated: Boolean)

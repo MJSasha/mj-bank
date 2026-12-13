@@ -92,4 +92,29 @@ class FreedomImportTest {
         assertEquals(listOf(FreedomDuplicate(weak, false), FreedomDuplicate(foreign, false)),
             history.find("card", row.withoutPush(), row, emptyMap()))
     }
+
+    @Test
+    fun suggestsCategoryForTheSameMerchantFromRecentConsistentHistory() {
+        val day = LocalDate.parse("2026-01-15")
+        val purchase = FreedomPurchase("new", "Городская пекарня", FreedomAmount(BigDecimal("15.25"), "RSD", "Shopping"),
+            0, day)
+        val earlier = ExistingFreedomExpense("past", "card", BigDecimal("65.00"), day.minusDays(1),
+            "ГОРОДСКАЯ-ПЕКАРНЯ", null, null, setOf("meal"))
+        val titles = mapOf("meal" to "Eating out", "shop" to "Shopping")
+        val history = FreedomCategoryHistory(listOf(earlier, earlier.copy(merchant = "Другая пекарня", tags = setOf("shop"))), titles)
+        assertEquals(FreedomCategoryChoice("meal", FreedomCategorySource.History), history.suggest(purchase))
+
+        val mixed = FreedomCategoryHistory(listOf(earlier, earlier.copy(id = "past2", tags = setOf("shop"))), titles)
+        assertNull(mixed.suggest(purchase))
+
+        val irrelevant = FreedomCategoryHistory(listOf(
+            earlier.copy(date = day.minusDays(181)),
+            earlier.copy(date = day.plusDays(1)),
+            earlier.copy(id = purchase.id),
+            earlier.copy(tags = setOf("deleted-category")),
+        ), titles)
+        assertEquals(FreedomCategoryChoice("shop", FreedomCategorySource.Bank), irrelevant.suggest(purchase))
+        assertNull(history.suggest(purchase.copy(merchant = "")))
+        assertNull(history.suggest(purchase.copy(merchant = "Новый магазин", original = purchase.original.copy(category = "Розничная торговля"))))
+    }
 }
