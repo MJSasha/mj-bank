@@ -32,6 +32,23 @@ class PortfolioTest {
         assertNull(parseDecimal("-0,10"))
     }
 
+    @Test fun forecastUsesContractDaysAndOptionalMonthlyCapitalization() {
+        val opened = LocalDate.of(2027, 1, 1)
+        val terms = Terms(BigDecimal("1000"), "RUB", BigDecimal("36.5"), opened,
+            opened.plusMonths(3), payouts.first(), false)
+        assertEquals(BigDecimal("90.00"), terms.estimatedInterest())
+        assertEquals(BigDecimal("92.72"), terms.copy(payout = "С капитализацией").estimatedInterest())
+        assertEquals(BigDecimal("0.00"), terms.copy(rate = BigDecimal.ZERO).estimatedInterest())
+    }
+
+    @Test fun decimalFieldsAcceptBothSeparatorsAndRejectInvalidAmounts() {
+        assertEquals("1200,15", decimalInput("1\u202f200,15", decimals = 2))
+        assertEquals("1200.15", decimalInput("1200.15", decimals = 2))
+        assertNull(decimalInput("1200,155", decimals = 2))
+        assertNull(decimalInput("1e3", decimals = 2))
+        assertNull(decimalInput("1.2,3", decimals = 2))
+    }
+
     @Test fun remindersFollowLocalDateAndDoNotScheduleBeforeCreation() {
         val zone = ZoneId.of("Europe/Belgrade")
         val original = deposit("rsd", "RSD", "240000")

@@ -10,7 +10,7 @@ import java.time.LocalDate
 class BankFlowTest {
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
 
-    @Test fun emptySearchPortfolioAndArchive() {
+    @Test fun portfolioCalendarSettingsAndArchive() {
         val device = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             device.executeShellCommand("pm grant dev.mjbank android.permission.POST_NOTIFICATIONS").close()
@@ -22,16 +22,12 @@ class BankFlowTest {
         app.waitUntil(4_000) { app.onAllNodesWithText("Календарь").fetchSemanticsNodes().isNotEmpty() }
         app.onNodeWithText("Календарь", useUnmergedTree = false).assertIsDisplayed()
         app.onNodeWithTag("bottom-navigation").performTouchInput { swipeLeft(width * .8f, width * .2f) }
-        app.waitUntil(4_000) { app.onAllNodesWithText("Поиск вкладов").fetchSemanticsNodes().isNotEmpty() }
-        app.onNodeWithText("Поиск вкладов").assertIsDisplayed()
-        app.onNodeWithText("Сербия").performClick()
-        app.onNodeWithContentDescription("Сравнить · Yettel Bank").performScrollTo().performClick()
-        app.onNodeWithContentDescription("Сравнить · AikBank").performScrollTo().performClick()
-        app.onNodeWithText("Сравнить предложения · 2/2").performScrollTo().performClick()
-        app.onNodeWithText("Сравнение").assertIsDisplayed()
-        app.onNodeWithText("Ставка в год").performScrollTo().assertIsDisplayed()
+        app.waitUntil(4_000) { app.onAllNodesWithText("Настройки").fetchSemanticsNodes().isNotEmpty() }
+        app.onNodeWithText("Настройки").assertIsDisplayed()
+        app.onNodeWithContentDescription("Поиск вкладов").assertDoesNotExist()
+        app.onNodeWithText("Обновления").performClick()
+        app.onNodeWithText("Проверка обновлений").performScrollTo().assertIsDisplayed()
         app.onNodeWithContentDescription("Назад").performClick()
-        app.onNodeWithText("Сравнить предложения · 2/2").performScrollTo().assertIsDisplayed()
         app.onNodeWithContentDescription("Вклады").performClick()
         app.onNodeWithText("Добавьте первый вклад").assertIsDisplayed()
 
@@ -55,6 +51,10 @@ class BankFlowTest {
         val sameName = Portfolio(app.activity.applicationContext).deposits.filter { it.name == "Первый договор" }
         assertEquals(setOf("49.20", "450000.10"), sameName.map { it.terms.amount.toPlainString() }.toSet())
         assertEquals(2, sameName.map { it.id }.distinct().size)
+        app.onNodeWithTag("maturity-carousel").performScrollTo()
+            .performTouchInput { swipeLeft(width * .8f, width * .2f) }
+        app.waitUntil(4_000) { app.onAllNodesWithText("2 из 4").fetchSemanticsNodes().isNotEmpty() }
+        app.onNodeWithText("2 из 4").assertIsDisplayed()
         app.onNodeWithText("450\u202f049,3").performScrollTo().assertIsDisplayed()
         app.onNodeWithText("1\u202f200\u202f000").assertExists()
         app.onNodeWithText("240\u202f000").assertExists()
@@ -64,7 +64,7 @@ class BankFlowTest {
         app.onNodeWithText("Фактическая дата").performClick()
         app.onNodeWithText("Дата закрытия").assertIsDisplayed()
         app.onNodeWithContentDescription("Следующий месяц").assertIsNotEnabled()
-        app.onNodeWithText("Выбрать").performClick()
+        app.onNodeWithText("Готово").performClick()
         app.onNodeWithText("Перенести в архив").performClick()
         app.onNodeWithText("Архив").assertIsDisplayed()
         app.onNodeWithText("Первый договор").assertExists()
@@ -77,30 +77,30 @@ class BankFlowTest {
         else app.onNodeWithText("Вклад").performClick()
         app.onNodeWithText("Новый вклад").assertIsDisplayed()
         app.onNodeWithText("Первый договор").assertDoesNotExist()
-        app.onAllNodesWithText("Выбрать дату").assertCountEquals(2)
+        app.onNodeWithText("Выбрать даты").assertExists()
         app.onNodeWithText("Выбрать банк").performClick()
         app.onNodeWithText(country).performClick()
         app.onNodeWithText("Название банка").performTextInput(query)
         app.onNodeWithText(bank).performScrollTo().performClick()
         app.onNodeWithText("Название").performScrollTo().performTextInput(name)
         app.onNodeWithText("Сумма").performScrollTo().performTextInput(amount)
-        app.onNodeWithText("Ставка, % годовых").performScrollTo().performTextInput("0")
-        app.onNodeWithText("Открыт").performScrollTo().performClick()
-        app.onNodeWithText("Дата открытия").assertIsDisplayed()
-        app.onNodeWithText("Выбрать").performClick()
-        app.onNodeWithText("До").performScrollTo().performClick()
-        app.onNodeWithText("Дата окончания").assertIsDisplayed()
+        app.onNodeWithText("Ставка, % годовых").performScrollTo().performTextInput(if (first) "10,5" else "0")
+        val today = LocalDate.now()
+        app.onNodeWithText("Период вклада").performScrollTo().performClick()
+        app.onAllNodesWithText("Период вклада").filter(hasAnyAncestor(isDialog())).onFirst().assertIsDisplayed()
+        app.onNodeWithContentDescription("${today.label("d MMMM yyyy")}, сегодня").performScrollTo().performClick()
+        val due = if (first) today.plusMonths(1).withDayOfMonth(15) else today.plusDays(1)
         if (first) {
-            val initial = LocalDate.now().plusDays(1)
-            val date = initial.plusMonths(1).withDayOfMonth(15)
             app.onNodeWithContentDescription("Выбрать год").performClick()
-            app.onAllNodesWithText(initial.year.toString()).filter(hasClickAction()).onLast().performClick()
+            app.onAllNodesWithText(today.year.toString()).filter(hasClickAction()).onLast().performClick()
+        }
+        if (java.time.YearMonth.from(due) > java.time.YearMonth.from(today)) {
             app.onNodeWithContentDescription("Следующий месяц").performClick()
-            app.onNodeWithContentDescription(date.label("d MMMM yyyy")).performScrollTo().performClick()
-            app.onNodeWithText("Выбрать").performClick()
-            app.onNodeWithText(date.label("dd.MM.yyyy")).assertExists()
-        } else app.onNodeWithText("Выбрать").performClick()
-        app.onNodeWithText("Сохранить вклад").performScrollTo().performClick()
+        }
+        app.onNodeWithContentDescription(due.label("d MMMM yyyy")).performScrollTo().performClick()
+        app.onNodeWithText("Готово").performClick()
+        app.onNodeWithText("Прогноз дохода").assertExists()
+        app.onNodeWithText("Сохранить вклад").performClick()
         app.onNodeWithText(name).assertIsDisplayed()
     }
 }

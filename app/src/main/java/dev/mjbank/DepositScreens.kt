@@ -1,7 +1,7 @@
 package dev.mjbank
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,11 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -35,8 +30,6 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 internal fun PageBody(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -63,7 +56,7 @@ private fun dayWord(days: Long) = when {
 
 @Composable
 internal fun PortfolioScreen(portfolio: Portfolio, today: LocalDate, add: () -> Unit, open: (Deposit) -> Unit,
-    openDate: (LocalDate) -> Unit, offers: () -> Unit, archive: () -> Unit) {
+    archive: () -> Unit) {
     val active = activeDeposits(portfolio.deposits)
     val closed = portfolio.deposits.count { it.closed != null }
     Column(Modifier.fillMaxSize()) {
@@ -86,11 +79,7 @@ internal fun PortfolioScreen(portfolio: Portfolio, today: LocalDate, add: () -> 
                     Button(add, shape = MaterialTheme.shapes.small) { Text("Добавить вклад") }
                 }
             } else {
-                val next = active.firstOrNull { it.terms.due >= today } ?: active.first()
-                val sameDay = active.filter { it.terms.due == next.terms.due }
-                NextDeposit(next, sameDay.size, today) {
-                    if (sameDay.size == 1) open(next) else openDate(next.terms.due)
-                }
+                MaturityCarousel(active, today, open)
                 SectionTitle("На вкладах")
                 val totals = currencyTotals(active).toList().sortedBy { currencies.keys.indexOf(it.first) }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -117,59 +106,8 @@ internal fun PortfolioScreen(portfolio: Portfolio, today: LocalDate, add: () -> 
                     if (index > 0) Rule()
                     DepositRow(deposit, today) { open(deposit) }
                 } }
-                TextButton(offers) { Icon(Icons.Outlined.Search, null); Spacer(Modifier.width(8.dp)); Text("Поиск вкладов") }
             }
             if (closed > 0) NativeCard(archive) { InfoRow("Архив", "$closed") }
-        }
-    }
-}
-
-@Composable
-private fun NextDeposit(deposit: Deposit, count: Int, today: LocalDate, onClick: () -> Unit) {
-    val ink = Color(0xFF122747)
-    val due = deposit.terms.due
-    val background = if (colors.background == Color(0xFF161622)) Color(0xFFA9C8FF) else Color(0xFFCCDEFF)
-    Surface(onClick, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = background, contentColor = ink) {
-        Column {
-            Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)) {
-                Canvas(Modifier.matchParentSize()) {
-                    val center = Offset(size.width * .96f, size.height * .48f)
-                    val radius = size.height * .78f
-                    for (index in 0..22) {
-                        val path = Path()
-                        for (point in 0..180) {
-                            val angle = point * (Math.PI * 2 / 180)
-                            val wave = radius * (.83 + .20 * cos(angle * 11 + index * .099)) - index * radius * .014
-                            val x = center.x + (cos(angle) * wave).toFloat()
-                            val y = center.y + (sin(angle) * wave).toFloat()
-                            if (point == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                        }
-                        drawPath(path, Color(0xFF345E9C).copy(alpha = .24f), style = Stroke(.65.dp.toPx()))
-                    }
-                }
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Icon(Icons.Outlined.Schedule, null, Modifier.size(17.dp))
-                        Text(if (due < today) "Требует решения" else "Ближайшее закрытие", fontWeight = FontWeight.Medium,
-                            style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(due.dayOfMonth.toString(), fontSize = 54.sp, lineHeight = 60.sp, fontWeight = FontWeight.Bold)
-                        Text(due.label("d MMMM").substringAfter(' '), Modifier.padding(bottom = 7.dp),
-                            style = MaterialTheme.typography.titleLarge)
-                    }
-                    Text(dueLabel(due, today), fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            HorizontalDivider(color = ink.copy(alpha = .2f))
-            Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = .12f)).padding(horizontal = 14.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (count == 1) BankIcon(deposit.bank, 25)
-                Text(if (count > 1) "Вкладов за эту дату" else deposit.bank.name, Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                Text(if (count > 1) count.toString() else deposit.terms.money, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
-            }
         }
     }
 }
@@ -232,6 +170,7 @@ internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit,
                 InfoRow("Автопродление", if (terms.autoRenew) "Включено" else "Выключено")
             }
             if (deposit.closed == null) {
+                InterestForecast(terms)
                 SectionTitle("Напоминания")
                 Panel { InfoRow("По времени устройства", deposit.reminders.summary(), Icons.Outlined.Notifications, reminders) }
                 OutlinedButton(close, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
@@ -306,16 +245,18 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
     val due = dueEpoch?.let(LocalDate::ofEpochDay)
     val amountValue = parseDecimal(amount)?.takeIf { it.signum() > 0 && it.stripTrailingZeros().scale() <= 2 }
     val rateValue = parseDecimal(rate)
+    val terms = if (amountValue != null && rateValue != null && currency in currencies &&
+        opened != null && due != null && due > opened) Terms(amountValue, currency, rateValue, opened, due, payout, autoRenew) else null
     androidx.activity.compose.BackHandler(subpage.isNotEmpty()) { subpage = "" }
     when (subpage) {
         "banks" -> {
-            BankPicker(portfolio.banks, bankCountry, { subpage = "" }) {
+            Box(Modifier.fillMaxSize().screenEntrance(subpage)) { BankPicker(portfolio.banks, bankCountry, { subpage = "" }) {
                 if (currency.isEmpty()) currency = when (it.country) { "KZ" -> "KZT"; "RS" -> "RSD"; else -> "RUB" }
                 bankId = it.id
                 bankName = it.name
                 bankCountry = it.country
                 subpage = ""
-            }
+            } }
             return
         }
         "reminders" -> {
@@ -324,19 +265,19 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
                 Terms(amountValue ?: java.math.BigDecimal.ZERO, currency, rateValue ?: java.math.BigDecimal.ZERO, opened, due, payout, autoRenew),
                 reminders, Instant.now(),
             ) else null
-            ReminderEditor(title, bank?.let { "${it.name} · $name" } ?: "", reminders, preview, { subpage = "" },
-                onChange = { reminderEnabled = it.enabled; reminderDays = it.days.toIntArray(); reminderTime = it.time.toString() })
+            Box(Modifier.fillMaxSize().screenEntrance(subpage)) { ReminderEditor(title, bank?.let { "${it.name} · $name" } ?: "", reminders, preview, { subpage = "" },
+                onChange = { reminderEnabled = it.enabled; reminderDays = it.days.toIntArray(); reminderTime = it.time.toString() }) }
             return
         }
     }
     Column(Modifier.fillMaxSize()) {
         Header(back, "Вклады")
-        PageBody {
+        PageBody(Modifier.weight(1f)) {
             Heading(title)
             if (renew && bank != null) BankLine(bank)
             else NativeCard({ subpage = "banks" }) {
-                Row(Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (bank != null) BankIcon(bank) else Icon(Icons.Outlined.AccountBalance, null, tint = colors.primary)
                     Column(Modifier.weight(1f)) {
                         Hint("Банк")
@@ -346,57 +287,86 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
                 }
             }
             if (submitted && bank == null) Text("Выберите банк", color = colors.error)
-            SectionTitle("Условия вклада")
-            EditField(name, "Название", if (submitted && name.isBlank()) "Введите название" else null) { name = it.take(100) }
-            EditField(amount, "Сумма", if (submitted && amountValue == null) "Введите сумму больше нуля, до двух знаков после запятой" else null,
-                KeyboardType.Decimal) { amount = it.take(32) }
-            Panel { ChoiceRow("Валюта", currency.ifEmpty { "Выбрать валюту" }, currencies.keys.toList()) { currency = it } }
-            EditField(rate, "Ставка, % годовых", if (submitted && rateValue == null) "Введите ставку от 0%" else null,
-                KeyboardType.Decimal) { rate = it.take(28) }
-            Panel {
-                DateRow("Открыт", opened, pickerTitle = "Дата открытия") { openEpoch = it.toEpochDay() }
-                if (submitted && opened == null) Text("Выберите дату открытия", Modifier.padding(12.dp), color = colors.error)
-                Rule()
-                DateRow("До", due, min = opened?.plusDays(1), pickerTitle = "Дата окончания",
-                    calendarStart = due ?: (opened ?: today).plusDays(1)) { dueEpoch = it.toEpochDay() }
-                if (submitted) {
-                    val dateError = when {
-                        due == null -> "Выберите дату окончания"
-                        opened != null && due <= opened -> "Окончание должно быть позже открытия"
-                        else -> null
-                    }
-                    if (dateError != null) Text(dateError, Modifier.padding(12.dp), color = colors.error)
+            EditField(name, "Название", if (submitted && name.isBlank()) "Введите название" else null,
+                Modifier.widthIn(max = 340.dp).fillMaxWidth(.88f)) { name = it.take(100) }
+
+            BoxWithConstraints(Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
+                val compact = maxWidth < 292.dp || LocalConfiguration.current.fontScale >= 1.4f
+                val numericFields: @Composable (Modifier, Modifier) -> Unit = { amountModifier, rateModifier ->
+                    DecimalField(amount, "Сумма", if (submitted && amountValue == null) "Введите сумму больше нуля" else null,
+                        amountModifier, 2) { amount = it }
+                    DecimalField(rate, "Ставка, % годовых", if (submitted && rateValue == null) "Введите ставку от 0%" else null,
+                        rateModifier, 8) { rate = it }
                 }
-                Rule()
-                ChoiceRow("Выплата процентов", payout, payouts) { payout = it }
-                Rule()
-                SettingsToggle("Автопродление", autoRenew, { autoRenew = it })
+                if (compact) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    numericFields(Modifier.widthIn(max = 250.dp).fillMaxWidth(.91f),
+                        Modifier.widthIn(max = 250.dp).fillMaxWidth(.91f))
+                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    numericFields(Modifier.widthIn(max = 214.dp).weight(1.15f, fill = false),
+                        Modifier.widthIn(max = 190.dp).weight(1f, fill = false))
+                }
             }
-            SectionTitle("Напоминания")
-            Panel { InfoRow("По времени устройства", reminders.summary(), Icons.Outlined.Notifications) { subpage = "reminders" } }
-            Button({
-                submitted = true
-                if (bank != null && name.isNotBlank() && currency.isNotEmpty() && amountValue != null && rateValue != null &&
-                    opened != null && due != null && due > opened) {
-                    val terms = Terms(amountValue, currency, rateValue, opened, due, payout, autoRenew)
-                    val since = original?.scheduleSince?.takeIf { !renew && original.terms.due == due && original.reminders == reminders }
-                        ?: Instant.now()
-                    val history = original?.let { if (renew) it.history + it.terms else it.history }.orEmpty()
-                    saved(Deposit(id, bank, name.trim(), terms, reminders, since, history = history))
+            Box(Modifier.widthIn(max = 252.dp).fillMaxWidth(.82f)) {
+                Panel { ChoiceRow("Валюта", currency.ifEmpty { "Выбрать" }, currencies.keys.toList()) { currency = it } }
+            }
+            SettingsGroup { DepositPeriodRow(opened, due, today) { first, last ->
+                openEpoch = first.toEpochDay()
+                dueEpoch = last.toEpochDay()
+            } }
+            if (submitted && (opened == null || due == null || due <= opened)) {
+                Text("Выберите даты открытия и окончания", color = colors.error)
+            }
+
+            terms?.let { InterestForecast(it) }
+            var optionsOpen by rememberSaveable { mutableStateOf(original != null) }
+            SettingsGroup {
+                SettingsLink(Icons.Outlined.Tune, "Условия и напоминания", payout, expanded = optionsOpen) { optionsOpen = !optionsOpen }
+                androidx.compose.animation.AnimatedVisibility(visible = optionsOpen) {
+                    Column {
+                        SettingsLine()
+                        ChoiceRow("Выплата процентов", payout, payouts) { payout = it }
+                        SettingsLine()
+                        SettingsToggle("Автопродление", autoRenew, { autoRenew = it })
+                        SettingsLine()
+                        SettingsLink(Icons.Outlined.Notifications, "Напоминания", reminders.summary()) { subpage = "reminders" }
+                    }
                 }
-            }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) {
-                Text(if (renew) "Сохранить продление" else "Сохранить вклад")
+            }
+        }
+        Surface(color = colors.background) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Button({
+                    submitted = true
+                    if (bank != null && name.isNotBlank() && terms != null) {
+                        val since = original?.scheduleSince?.takeIf { !renew && original.terms.due == terms.due && original.reminders == reminders }
+                            ?: Instant.now()
+                        val history = original?.let { if (renew) it.history + it.terms else it.history }.orEmpty()
+                        saved(Deposit(id, bank, name.trim(), terms, reminders, since, history = history))
+                    }
+                }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) {
+                    Text(if (renew) "Сохранить продление" else "Сохранить вклад")
+                }
             }
         }
     }
 }
 
 @Composable
-private fun EditField(value: String, label: String, error: String?, keyboard: KeyboardType = KeyboardType.Text, change: (String) -> Unit) {
-    OutlinedTextField(value, change, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) },
+private fun EditField(value: String, label: String, error: String?, modifier: Modifier = Modifier.fillMaxWidth(),
+    keyboard: KeyboardType = KeyboardType.Text, change: (String) -> Unit) {
+    TextField(value, change, modifier, singleLine = true, label = { Text(label) },
         isError = error != null, supportingText = error?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-        shape = MaterialTheme.shapes.small, colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = colors.surface, unfocusedContainerColor = colors.surface))
+        shape = MaterialTheme.shapes.small, colors = TextFieldDefaults.colors(
+            focusedContainerColor = colors.primaryContainer, unfocusedContainerColor = colors.surface,
+            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
+}
+
+@Composable
+private fun DecimalField(value: String, label: String, error: String?, modifier: Modifier, decimals: Int, change: (String) -> Unit) {
+    EditField(value, label, error, modifier, KeyboardType.Decimal) { proposed ->
+        decimalInput(proposed, decimals)?.let(change)
+    }
 }
 
 @Composable
@@ -516,37 +486,35 @@ internal fun CalendarScreen(month: YearMonth, today: LocalDate, deposits: List<D
         Header()
         PageBody {
             Heading("Календарь")
-            Panel {
-                Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton({ change(month.minusMonths(1)) }) { Icon(Icons.Outlined.ChevronLeft, "Предыдущий месяц") }
-                        Text(month.atDay(1).label("LLLL yyyy").replaceFirstChar { it.titlecase(russian) }, Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                        IconButton({ change(month.plusMonths(1)) }) { Icon(Icons.Outlined.ChevronRight, "Следующий месяц") }
-                    }
-                    MonthGrid(month) { date ->
-                        val items = days[date].orEmpty()
-                        val description = buildString {
-                            append(date.label())
-                            if (date == today) append(", сегодня")
-                            if (items.isNotEmpty()) append(", вкладов к закрытию ${items.size}")
-                        }
-                        val select = if (items.isEmpty()) Modifier else Modifier.clickable {
-                            if (items.size == 1) open(items.first()) else openDate(date)
-                        }
-                        Box(Modifier.fillMaxSize().then(select).semantics { contentDescription = description },
-                            contentAlignment = Alignment.Center) {
-                            DateMark(date.dayOfMonth.toString(), items.isNotEmpty(), date == today)
+            SettingsGroup {
+                Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+                    MonthBrowser(month, change = change) {
+                        MonthGrid(month) { date ->
+                            val items = days[date].orEmpty()
+                            val description = buildString {
+                                append(date.label("d MMMM yyyy"))
+                                if (date == today) append(", сегодня")
+                                if (items.isNotEmpty()) append(", вкладов к закрытию: ${items.size}")
+                            }
+                            val select = if (items.isEmpty()) Modifier else Modifier.clickable {
+                                if (items.size == 1) open(items.first()) else openDate(date)
+                            }
+                            Box(Modifier.fillMaxSize().then(select).semantics { contentDescription = description },
+                                contentAlignment = Alignment.Center) {
+                                DateMark(date.dayOfMonth.toString(), today = date == today, event = items.isNotEmpty())
+                            }
                         }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                DateMark("", false, true); Hint("Сегодня")
-                DateMark("", true, false); Hint("Закрытие вклада")
-            }
             SectionTitle("Сроки в этом месяце", days.values.sumOf { it.size }.toString())
-            if (days.isEmpty()) Hint("В этом месяце закрытий нет.")
+            if (days.isEmpty()) {
+                Hint("В этом месяце закрытий нет.")
+                val next = active.firstOrNull { it.terms.due >= today }?.terms?.due
+                if (next != null && YearMonth.from(next) != month) {
+                    TextButton({ change(YearMonth.from(next)) }) { Text("К ближайшему сроку") }
+                }
+            }
             days.forEach { (date, items) ->
                 SectionTitle(date.label())
                 Panel { items.forEachIndexed { index, deposit -> if (index > 0) Rule(); DepositRow(deposit, today) { open(deposit) } } }

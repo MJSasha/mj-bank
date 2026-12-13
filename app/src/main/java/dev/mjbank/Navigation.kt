@@ -12,7 +12,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,7 +37,6 @@ internal data class Destination(val id: String, val title: String, val icon: Ima
 internal val destinations = listOf(
     Destination("home", "Вклады", Icons.Outlined.AccountBalanceWallet),
     Destination("calendar", "Календарь", Icons.Outlined.CalendarMonth),
-    Destination("offers", "Поиск вкладов", Icons.Outlined.Search),
     Destination("settings", "Настройки", Icons.Outlined.Tune),
 )
 

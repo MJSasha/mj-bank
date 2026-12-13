@@ -122,19 +122,17 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val stringListSaver = listSaver<List<String>, String>(save = { it }, restore = { it.toList() })
+private val stringListSaver = listSaver<List<String>, String>(save = { it }, restore = { routes -> routes.filterNot { it == "compare" || it.startsWith("offer/") } })
 
 @Composable
 private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDate, request: String?, onRequestHandled: () -> Unit,
     allowed: Boolean, askNotifications: () -> Unit, openNotificationSettings: () -> Unit) {
-    var page by rememberSaveable { mutableStateOf("home") }
+    var savedPage by rememberSaveable { mutableStateOf("home") }
+    val page = if (savedPage == "offers") "home" else savedPage
     var stack by rememberSaveable(stateSaver = stringListSaver) { mutableStateOf(emptyList()) }
     val route = stack.lastOrNull()
     var monthId by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
-    var comparison by rememberSaveable(stateSaver = stringListSaver) { mutableStateOf(emptyList()) }
     var closing by rememberSaveable { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val offers = remember { loadOffers(context, portfolio.banks) }
     val holder = rememberSaveableStateHolder()
     val keyboard = LocalSoftwareKeyboardController.current
     fun push(to: String) {
@@ -151,7 +149,7 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
         keyboard?.hide()
         stack.forEach(holder::removeState)
         stack = emptyList()
-        page = to
+        savedPage = to
     }
     LaunchedEffect(request) {
         if (request != null) {
@@ -201,13 +199,10 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
             holder.SaveableStateProvider(page) {
                 when (page) {
                     "home" -> PortfolioScreen(portfolio, today, ::addDeposit, { push("detail/${it.id}") },
-                        { push("date/$it") }, { selectPage("offers") }, { push("archive") })
+                        { push("archive") })
                     "calendar" -> CalendarScreen(YearMonth.parse(monthId), today, portfolio.deposits, { monthId = it.toString() },
                         { push("detail/${it.id}") }, { push("date/$it") })
-                    "offers" -> OfferSearch(offers, comparison, { id ->
-                        comparison = if (id in comparison) comparison - id else (comparison + id).take(2)
-                    }, { push("offer/${it.id}") }, { push("compare") })
-                    "settings" -> SettingsScreen(portfolio.theme, portfolio::changeTheme, allowed, openNotificationSettings,
+                    "settings" -> SettingsScreen(portfolio.theme, { push("theme") }, allowed, openNotificationSettings,
                         { push("defaults") }, { push("updates") }, { push("archive") })
                 }
             }
@@ -230,7 +225,7 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
                             portfolio.save(deposit.copy(closed = it))
                             stack.forEach(holder::removeState)
                             stack = listOf("archive")
-                            page = "home"
+                            savedPage = "home"
                         }
                     }
                     "reminder" -> if (deposit != null) ReminderEditor("Вклад", "${deposit.bank.name} · ${deposit.name}",
@@ -249,10 +244,7 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
                         DepositListScreen(day.label("d MMMM yyyy"), activeDeposits(portfolio.deposits).filter { it.terms.due == day },
                             today, ::back, { push("detail/${it.id}") })
                     }
-                    "compare" -> Comparison(comparison.mapNotNull { key -> offers.find { it.id == key } }, ::back) { push("offer/${it.id}") }
-                    "offer" -> offers.find { it.id == current.substringAfter('/') }?.let {
-                        OfferDetail(it, stack.getOrNull(stack.lastIndex - 1) == "compare", ::back)
-                    }
+                    "theme" -> ThemeSettingsScreen(portfolio.theme, portfolio::changeTheme, ::back)
                     "updates" -> UpdateScreen(updates, ::back)
                 }
             }
@@ -268,16 +260,16 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (route == null || wideDetail) {
                         Row(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(1f).fillMaxHeight().graphicsLayer {
+                            Box(Modifier.weight(1f).fillMaxHeight().then(if (entry == null) Modifier.screenEntrance(page) else Modifier).graphicsLayer {
                                 translationX = size.width * swipeOffset.value
                                 alpha = 1f - kotlin.math.abs(swipeOffset.value)
                             }) { Root() }
                             if (wideDetail) {
                                 VerticalDivider(color = colors.outline.copy(alpha = .32f))
-                                Box(Modifier.weight(1f).fillMaxHeight()) { Details(requireNotNull(route)) }
+                                Box(Modifier.weight(1f).fillMaxHeight().screenEntrance(route)) { Details(requireNotNull(route)) }
                             }
                         }
-                    } else Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight().align(Alignment.TopCenter)) {
+                    } else Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight().align(Alignment.TopCenter).screenEntrance(route)) {
                         Details(route)
                     }
                 }

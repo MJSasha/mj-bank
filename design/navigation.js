@@ -1,5 +1,5 @@
 // Мобильные корневые разделы из макетов. Единицы прототипа соответствуют dp при 1×.
-const rootTabs=['home','calendar','offers','settings'];
+const rootTabs=['home','calendar','settings'];
 const activeMotion=new WeakMap();
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 

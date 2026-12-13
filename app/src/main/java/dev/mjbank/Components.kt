@@ -1,11 +1,11 @@
 package dev.mjbank
 
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -14,10 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -111,25 +109,20 @@ internal val colors @Composable get() = MaterialTheme.colorScheme
     if (onClick != null) Surface(onClick = onClick, color = colors.surface, content = body) else body()
 }
 
-@Composable internal fun BankIcon(bank: Bank, size: Int = 34) {
-    val context = LocalContext.current
-    val bitmap = remember(bank.icon) {
-        bank.icon.takeIf(String::isNotEmpty)?.let {
-            runCatching { context.assets.open(it).use(BitmapFactory::decodeStream)?.asImageBitmap() }.getOrNull()
-        }
-    }
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size / 4).dp))
-        .background(if (bitmap == null) colors.primaryContainer else androidx.compose.ui.graphics.Color.White),
-        contentAlignment = Alignment.Center) {
-        if (bitmap != null) Image(bitmap, null, Modifier.fillMaxSize())
-        else Text(bank.name.split(Regex("[\\s-]+")).filter(String::isNotBlank).let { words ->
-            if (words.size > 1) words.take(2).joinToString("") { it.take(1) } else bank.name.take(2)
-        }.uppercase(), color = colors.onPrimaryContainer, fontWeight = FontWeight.Bold)
-    }
-}
-
 @Composable internal fun SearchField(value: String, label: String, onChange: (String) -> Unit) {
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) },
         leadingIcon = { Icon(Icons.Outlined.Search, null) }, shape = MaterialTheme.shapes.small,
         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colors.surface, unfocusedContainerColor = colors.surface))
+}
+
+// The same short entrance used by the phone screens in MJ Watch.
+@Composable
+internal fun Modifier.screenEntrance(key: Any?, distance: androidx.compose.ui.unit.Dp = 8.dp): Modifier {
+    if (!ValueAnimator.areAnimatorsEnabled()) return this
+    val progress = remember(key) { Animatable(0f) }
+    LaunchedEffect(progress) { progress.animateTo(1f, tween(220, easing = LinearOutSlowInEasing)) }
+    return graphicsLayer {
+        alpha = .72f + .28f * progress.value
+        translationY = distance.toPx() * (1f - progress.value)
+    }
 }

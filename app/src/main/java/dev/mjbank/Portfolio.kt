@@ -27,8 +27,12 @@ internal fun LocalDate.label(pattern: String = "d MMMM") = format(DateTimeFormat
 internal fun BigDecimal.formatted() = NumberFormat.getNumberInstance(russian).apply {
     maximumFractionDigits = 8
 }.format(this).replace('\u00a0', '\u202f')
-internal fun parseDecimal(text: String) = text.filterNot { it.isWhitespace() || Character.isSpaceChar(it) }
-    .replace(',', '.').takeIf { it.matches(Regex("[0-9]{1,19}(\\.[0-9]{1,8})?")) }?.toBigDecimalOrNull()
+internal fun decimalInput(text: String, decimals: Int): String? {
+    val clean = text.filterNot { it.isWhitespace() || Character.isSpaceChar(it) }
+    return clean.takeIf { it.matches(Regex("[0-9]{0,19}([.,][0-9]{0,$decimals})?")) }
+}
+
+internal fun parseDecimal(text: String) = decimalInput(text, 8)?.replace(',', '.')?.toBigDecimalOrNull()
 internal fun matchesQuery(query: String, vararg text: String): Boolean {
     fun normalize(value: String) = Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "").replace('đ', 'd')
