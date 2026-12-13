@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,7 +33,8 @@ private val themes = linkedMapOf("system" to "Системная", "light" to "�
 
 @Composable
 internal fun SettingsScreen(theme: String, appearance: () -> Unit, allowed: Boolean,
-    openPermission: () -> Unit, reminders: () -> Unit, updates: () -> Unit, archive: () -> Unit) {
+    openPermission: () -> Unit, reminders: () -> Unit, updates: () -> Unit, archive: () -> Unit,
+    freedomEnabled: Boolean, changeFreedom: (Boolean) -> Unit, freedom: () -> Unit) {
     Column {
         Header()
         PageBody {
@@ -47,6 +49,15 @@ internal fun SettingsScreen(theme: String, appearance: () -> Unit, allowed: Bool
                 }
                 SettingsLine()
                 SettingsLink(Icons.Outlined.Archive, "Архив", "Закрытые вклады", action = archive)
+            }
+            SettingsGroup {
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    SettingsToggle("Интеграция с Freedom Banker", freedomEnabled, changeFreedom)
+                }
+                if (freedomEnabled) {
+                    SettingsLine()
+                    SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, "Freedom Banker", "Покупки и выписки", action = freedom)
+                }
             }
             SettingsGroup {
                 SettingsLink(Icons.Outlined.SystemUpdate, "Обновления", "Версия ${BuildConfig.VERSION_NAME} · сборка ${BuildConfig.VERSION_CODE}", action = updates)

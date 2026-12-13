@@ -29,10 +29,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
+import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
@@ -43,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var portfolio: Portfolio
     private lateinit var updates: UpdateManager
     private var requestedRoute by mutableStateOf<String?>(null)
+    private var sharedStatement by mutableStateOf<Uri?>(null)
     private var notificationsAllowed by mutableStateOf(true)
     private var today by mutableStateOf(LocalDate.now())
     private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -56,7 +59,12 @@ class MainActivity : ComponentActivity() {
         portfolio = Portfolio(this)
         updates = UpdateManager(applicationContext, lifecycleScope)
         ReminderDelivery.createChannel(this)
-        if (savedInstanceState == null) handleRoute(intent)
+        if (savedInstanceState == null) {
+            handleRoute(intent)
+        } else if (FreedomInbox(this).enabled) {
+            sharedStatement = savedInstanceState.getString("sharedStatement")?.let(Uri::parse)
+            if (sharedStatement != null) requestedRoute = "freedom"
+        }
         val splash = coldStartupWindow(savedInstanceState != null)
         setContent {
             var startupBackdrop by remember { mutableStateOf(splash != null) }
@@ -75,7 +83,8 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = colors.background, contentColor = colors.onBackground) {
                     Box(Modifier.fillMaxSize()) {
                         BankApp(portfolio, updates, today, requestedRoute, { requestedRoute = null },
-                            notificationsAllowed, ::askNotificationPermission, ::openNotificationSettings)
+                            notificationsAllowed, ::askNotificationPermission, ::openNotificationSettings,
+                            sharedStatement, { if (sharedStatement == it) sharedStatement = null })
                         if (splash != null) StartupBanner(waiting = false, windowReady = splash.value) { startupBackdrop = it }
                     }
                 }
@@ -94,11 +103,23 @@ class MainActivity : ComponentActivity() {
         handleRoute(intent)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("sharedStatement", sharedStatement?.toString())
+        super.onSaveInstanceState(outState)
+    }
+
     private fun handleRoute(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND) {
+            sharedStatement = if (intent.type == "application/pdf" && FreedomInbox(this).enabled) {
+                (IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri)?.takeIf { it.scheme == "content" }
+            } else null
+        }
         requestedRoute = when (intent.action) {
             ReminderDelivery.OPEN_DEPOSIT -> intent.data?.takeIf { it.scheme == "mjbank" && it.host == "deposit" }
                 ?.lastPathSegment?.let { "detail/$it" }
             BackgroundUpdateJob.OPEN_UPDATES -> "updates"
+            Intent.ACTION_SEND -> sharedStatement?.let { "freedom" }
             else -> null
         }
     }
@@ -126,7 +147,8 @@ private val stringListSaver = listSaver<List<String>, String>(save = { it }, res
 
 @Composable
 private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDate, request: String?, onRequestHandled: () -> Unit,
-    allowed: Boolean, askNotifications: () -> Unit, openNotificationSettings: () -> Unit) {
+    allowed: Boolean, askNotifications: () -> Unit, openNotificationSettings: () -> Unit,
+    sharedStatement: Uri?, onStatementHandled: (Uri) -> Unit) {
     var savedPage by rememberSaveable { mutableStateOf("home") }
     val page = if (savedPage == "offers") "home" else savedPage
     var stack by rememberSaveable(stateSaver = stringListSaver) { mutableStateOf(emptyList()) }
@@ -135,6 +157,9 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
     var closing by rememberSaveable { mutableStateOf(false) }
     val holder = rememberSaveableStateHolder()
     val keyboard = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+    val freedom = remember(context) { FreedomInbox(context) }
+    var freedomEnabled by remember(freedom) { mutableStateOf(freedom.enabled) }
     fun push(to: String) {
         keyboard?.hide()
         if (route != to) stack = stack + to
@@ -153,9 +178,11 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
     }
     LaunchedEffect(request) {
         if (request != null) {
-            if (request == "updates") {
-                selectPage("settings")
-                push(request)
+            if (request in listOf("updates", "freedom")) {
+                if (page != "settings" || route != request) {
+                    selectPage("settings")
+                    stack = listOf(request)
+                }
             } else if (portfolio.deposits.any { it.id == request.substringAfter('/') }) {
                 selectPage("home")
                 push(request)
@@ -202,8 +229,15 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
                         { push("archive") })
                     "calendar" -> CalendarScreen(YearMonth.parse(monthId), today, portfolio.deposits, { monthId = it.toString() },
                         { push("detail/${it.id}") }, { push("date/$it") })
-                    "settings" -> SettingsScreen(portfolio.theme, { push("theme") }, allowed, openNotificationSettings,
-                        { push("defaults") }, { push("updates") }, { push("archive") })
+                    "settings" -> SettingsScreen(
+                        portfolio.theme, { push("theme") }, allowed, openNotificationSettings,
+                        { push("defaults") }, { push("updates") }, { push("archive") }, freedomEnabled,
+                        changeFreedom = {
+                            freedom.enabled = it
+                            freedomEnabled = it
+                        },
+                        freedom = { push("freedom") },
+                    )
                 }
             }
         }
@@ -246,6 +280,7 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
                     }
                     "theme" -> ThemeSettingsScreen(portfolio.theme, portfolio::changeTheme, ::back)
                     "updates" -> UpdateScreen(updates, ::back)
+                    "freedom" -> if (freedomEnabled) FreedomScreen(sharedStatement, onStatementHandled, ::back)
                 }
             }
         }

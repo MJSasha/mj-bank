@@ -1,0 +1,181 @@
+package dev.mjbank
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.core.content.edit
+import java.io.IOException
+import java.math.BigDecimal
+import java.security.KeyStore
+import java.time.Instant
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val tokenAlias = "freedom_zenmoney_token"
+
+internal class FreedomConnection(context: Context) {
+    private val prefs = context.getSharedPreferences("freedom_zenmoney", Context.MODE_PRIVATE)
+
+    var accountId: String?
+        get() = prefs.getString("account", null)
+        set(value) { prefs.edit { putString("account", value) } }
+
+    val hasToken get() = prefs.contains("token")
+
+    fun readToken(): String? {
+        val saved = prefs.getString("token", null) ?: return null
+        val (iv, data) = saved.split(':', limit = 2)
+        val key = keyStore().getKey(tokenAlias, null) as SecretKey
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+        return cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)).decodeToString()
+    }
+
+    fun saveToken(token: String) {
+        val key = keyStore().getKey(tokenAlias, null) as? SecretKey ?: KeyGenerator
+            .getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+                init(KeyGenParameterSpec.Builder(tokenAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .build())
+                generateKey()
+            }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+        val data = Base64.encodeToString(cipher.doFinal(token.encodeToByteArray()), Base64.NO_WRAP)
+        prefs.edit { putString("token", "$iv:$data") }
+    }
+
+    private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+}
+
+internal data class ZenAccount(val id: String, val name: String, val owner: Int, val instrument: Int, val currency: String)
+internal data class ZenAccounts(
+    val timestamp: Long,
+    val instruments: Map<String, Int>,
+    val accounts: List<ZenAccount>,
+    val expenseTags: Map<String, String>,
+    val rates: Map<String, Double>,
+)
+internal class FreedomSyncError(message: String) : IOException(message)
+
+private val zenHttp = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+internal class FreedomZenmoney(private val token: String) {
+    fun accounts(): ZenAccounts {
+        val result = diff(0)
+        val currencies = result.rows("instrument")
+        val instruments = currencies.associate { it.getString("shortTitle") to it.getInt("id") }
+        val byId = instruments.entries.associate { (code, instrument) -> instrument to code }
+        val rates = currencies.mapNotNull {
+            val rate = it.optDouble("rate")
+            if (rate.isFinite() && rate > 0) it.getString("shortTitle") to rate else null
+        }.toMap()
+        val accounts = result.rows("account").mapNotNull {
+            if (it.optBoolean("archive") || it.optString("type") !in setOf("checking", "ccard", "cash", "emoney")) {
+                return@mapNotNull null
+            }
+            val instrument = it.optInt("instrument", -1)
+            val code = byId[instrument] ?: return@mapNotNull null
+            ZenAccount(it.getString("id"), it.getString("title"), it.getInt("user"), instrument, code)
+        }
+        val expenseTags = result.rows("tag").filter { it.optBoolean("showOutcome") }
+            .groupBy { it.getString("title").trim().lowercase() }
+            .mapNotNull { (title, matches) -> matches.singleOrNull()?.let { title to it.getString("id") } }
+            .toMap()
+        return ZenAccounts(result.getLong("serverTimestamp"), instruments, accounts.sortedBy { it.name }, expenseTags, rates)
+    }
+
+    fun send(purchase: FreedomPurchase, attempt: FreedomAttempt, account: ZenAccount, originalInstrument: Int?, tag: String?): Long {
+        val after = if (purchase.attempt != null) {
+            val recent = diff(attempt.after)
+            if (recent.containsTransaction(purchase.id) ||
+                recent.rows("deletion").any { it.optString("object") == "transaction" &&
+                    it.optString("id").equals(purchase.id, ignoreCase = true) }
+            ) return recent.getLong("serverTimestamp")
+            recent.getLong("serverTimestamp")
+        } else attempt.after
+        val now = Instant.now().epochSecond
+        val transaction = freedomTransaction(purchase, attempt.debit, account, originalInstrument, now, tag)
+        val result = diff(after, transaction)
+        if (!result.containsTransaction(purchase.id)) {
+            throw FreedomSyncError("Дзен-мани не подтвердил запись. Повтори отправку.")
+        }
+        return result.getLong("serverTimestamp")
+    }
+
+    private fun diff(after: Long, transaction: JSONObject? = null): JSONObject {
+        val payload = JSONObject()
+            .put("currentClientTimestamp", Instant.now().epochSecond)
+            .put("serverTimestamp", after)
+        if (transaction != null) payload.put("transaction", JSONArray().put(transaction))
+        val request = Request.Builder().url("https://api.zenmoney.ru/v8/diff/")
+            .header("Authorization", "Bearer $token")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        return zenHttp.newCall(request).execute().use { response ->
+            when (response.code) {
+                401, 403 -> throw FreedomSyncError("Дзен-мани отклонил токен. Подключи новый токен.")
+            }
+            if (!response.isSuccessful) throw FreedomSyncError("Дзен-мани вернул ошибку ${response.code}. Повтори попытку.")
+            JSONObject(response.body?.string() ?: throw IOException())
+        }
+    }
+}
+
+private fun JSONObject.rows(key: String) = optJSONArray(key)?.objects().orEmpty()
+
+private fun JSONObject.containsTransaction(id: String) =
+    rows("transaction").any { it.optString("id").equals(id, ignoreCase = true) }
+
+internal fun freedomTransaction(
+    purchase: FreedomPurchase,
+    debit: BigDecimal,
+    account: ZenAccount,
+    originalInstrument: Int?,
+    timestamp: Long,
+    tag: String?,
+): JSONObject {
+    val foreign = purchase.original.currency != account.currency
+    val originalUnavailable = foreign && originalInstrument == null
+    val comment = listOfNotNull(
+        purchase.original.category.takeIf { tag == null },
+        if (originalUnavailable) "${purchase.original.value.toPlainString()} ${purchase.original.currency}" else null,
+    ).joinToString(" · ")
+    return JSONObject()
+        .put("id", purchase.id)
+        .put("changed", timestamp)
+        .put("created", timestamp)
+        .put("user", account.owner)
+        .put("deleted", false)
+        .put("hold", JSONObject.NULL)
+        .put("date", purchase.date.toString())
+        .put("incomeAccount", account.id)
+        .put("outcomeAccount", account.id)
+        .put("incomeInstrument", account.instrument)
+        .put("outcomeInstrument", account.instrument)
+        .put("income", 0)
+        .put("outcome", debit)
+        .put("opOutcome", if (foreign && !originalUnavailable) purchase.original.value else JSONObject.NULL)
+        .put("opOutcomeInstrument", originalInstrument.takeIf { foreign } ?: JSONObject.NULL)
+        .put("payee", purchase.merchant.ifBlank { null } ?: JSONObject.NULL)
+        .put("originalPayee", purchase.merchant.ifBlank { null } ?: JSONObject.NULL)
+        .put("tag", tag?.let { JSONArray().put(it) } ?: JSONObject.NULL)
+        .put("comment", comment.ifEmpty { null } ?: JSONObject.NULL)
+        .put("source", if (purchase.merchant.isBlank()) "api" else "push")
+        .apply {
+            for (field in listOf("merchant", "reminderMarker", "opIncome", "opIncomeInstrument",
+                "latitude", "longitude", "qrCode", "incomeBankID", "outcomeBankID")) put(field, JSONObject.NULL)
+        }
+}
