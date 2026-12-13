@@ -15,6 +15,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 
 internal val russian = Locale.forLanguageTag("ru")
 internal val countries = linkedMapOf("RU" to "Россия", "KZ" to "Казахстан", "RS" to "Сербия")
@@ -128,15 +129,28 @@ internal class Portfolio(private val context: Context) {
 
     private fun readDeposits() = JSONArray(prefs.getString("deposits", "[]")).objects().map { Deposit.read(it, bankMap) }
 
+    fun create(draft: Deposit): Deposit {
+        val ids = deposits.mapTo(mutableSetOf()) { it.id }
+        val id = generateSequence { UUID.randomUUID().toString() }.first { it !in ids }
+        val deposit = draft.copy(id = id)
+        persist(deposits + deposit)
+        ReminderDelivery.schedule(context, this)
+        return deposit
+    }
+
     fun save(deposit: Deposit) {
         val old = deposits.find { it.id == deposit.id }
         val updated = deposits.filterNot { it.id == deposit.id } + deposit
-        prefs.edit().putString("deposits", JSONArray(updated.map { it.json() }).toString()).apply()
-        deposits = updated
+        persist(updated)
         if (old?.terms?.due != deposit.terms.due || deposit.closed != null || old.reminders != deposit.reminders) {
             ReminderDelivery.cancelVisible(context, deposit)
         }
         ReminderDelivery.schedule(context, this)
+    }
+
+    private fun persist(updated: List<Deposit>) {
+        prefs.edit().putString("deposits", JSONArray(updated.map { it.json() }).toString()).apply()
+        deposits = updated
     }
 
     fun changeDefaults(value: ReminderSettings) {

@@ -1,7 +1,5 @@
 package dev.mjbank
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -271,7 +268,7 @@ internal fun CloseDialog(deposit: Deposit, today: LocalDate, dismiss: () -> Unit
     AlertDialog(onDismissRequest = dismiss, title = { Text("Закрытие вклада") },
         text = { Column {
             Text("Подтвердите фактическую дату закрытия. Вклад переместится в архив.")
-            DateRow("Фактическая дата", date, min = deposit.terms.opened, max = today) { dateEpoch = it.toEpochDay() }
+            DateRow("Фактическая дата", date, min = deposit.terms.opened, max = today, pickerTitle = "Дата закрытия") { dateEpoch = it.toEpochDay() }
             if (date < deposit.terms.opened || date > today) Hint("Выберите дату с открытия вклада по сегодня.")
         } }, confirmButton = {
             TextButton({ close(date) }, enabled = date >= deposit.terms.opened && date <= today) { Text("Перенести в архив") }
@@ -291,11 +288,12 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
     var subpage by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
     var amount by rememberSaveable { mutableStateOf(originalTerms?.amount?.toPlainString().orEmpty()) }
-    var currency by rememberSaveable { mutableStateOf(originalTerms?.currency ?: "RUB") }
+    var currency by rememberSaveable { mutableStateOf(originalTerms?.currency.orEmpty()) }
     var rate by rememberSaveable { mutableStateOf(originalTerms?.rate?.toPlainString().orEmpty()) }
-    val initialOpen = if (renew) maxOf(today, originalTerms!!.due) else originalTerms?.opened ?: today
-    var openEpoch by rememberSaveable { mutableLongStateOf(initialOpen.toEpochDay()) }
-    var dueEpoch by rememberSaveable { mutableLongStateOf((if (renew || original == null) initialOpen.plusMonths(3) else originalTerms!!.due).toEpochDay()) }
+    val initialOpen = if (renew) maxOf(today, originalTerms!!.due) else originalTerms?.opened
+    val initialDue = if (renew) requireNotNull(initialOpen).plusMonths(3) else originalTerms?.due
+    var openEpoch by rememberSaveable { mutableStateOf(initialOpen?.toEpochDay()) }
+    var dueEpoch by rememberSaveable { mutableStateOf(initialDue?.toEpochDay()) }
     var payout by rememberSaveable { mutableStateOf(originalTerms?.payout ?: payouts[0]) }
     var autoRenew by rememberSaveable { mutableStateOf(originalTerms?.autoRenew ?: false) }
     val default = original?.reminders ?: portfolio.defaults
@@ -304,15 +302,15 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
     var reminderTime by rememberSaveable { mutableStateOf(default.time.toString()) }
     val reminders = ReminderSettings(reminderEnabled, reminderDays.toList(), LocalTime.parse(reminderTime))
     var submitted by rememberSaveable { mutableStateOf(false) }
-    val opened = LocalDate.ofEpochDay(openEpoch)
-    val due = LocalDate.ofEpochDay(dueEpoch)
+    val opened = openEpoch?.let(LocalDate::ofEpochDay)
+    val due = dueEpoch?.let(LocalDate::ofEpochDay)
     val amountValue = parseDecimal(amount)?.takeIf { it.signum() > 0 && it.stripTrailingZeros().scale() <= 2 }
     val rateValue = parseDecimal(rate)
     androidx.activity.compose.BackHandler(subpage.isNotEmpty()) { subpage = "" }
     when (subpage) {
         "banks" -> {
             BankPicker(portfolio.banks, bankCountry, { subpage = "" }) {
-                if (bank == null) currency = when (it.country) { "KZ" -> "KZT"; "RS" -> "RSD"; else -> "RUB" }
+                if (currency.isEmpty()) currency = when (it.country) { "KZ" -> "KZT"; "RS" -> "RSD"; else -> "RUB" }
                 bankId = it.id
                 bankName = it.name
                 bankCountry = it.country
@@ -321,9 +319,11 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
             return
         }
         "reminders" -> {
-            val preview = Deposit(id, bank ?: Bank("", "", ""), name,
+            val preview = if (opened != null && due != null && due > opened) Deposit(
+                id, bank ?: Bank("", "", ""), name,
                 Terms(amountValue ?: java.math.BigDecimal.ZERO, currency, rateValue ?: java.math.BigDecimal.ZERO, opened, due, payout, autoRenew),
-                reminders, Instant.now())
+                reminders, Instant.now(),
+            ) else null
             ReminderEditor(title, bank?.let { "${it.name} · $name" } ?: "", reminders, preview, { subpage = "" },
                 onChange = { reminderEnabled = it.enabled; reminderDays = it.days.toIntArray(); reminderTime = it.time.toString() })
             return
@@ -350,14 +350,23 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
             EditField(name, "Название", if (submitted && name.isBlank()) "Введите название" else null) { name = it.take(100) }
             EditField(amount, "Сумма", if (submitted && amountValue == null) "Введите сумму больше нуля, до двух знаков после запятой" else null,
                 KeyboardType.Decimal) { amount = it.take(32) }
-            Panel { ChoiceRow("Валюта", currency, currencies.keys.toList()) { currency = it } }
+            Panel { ChoiceRow("Валюта", currency.ifEmpty { "Выбрать валюту" }, currencies.keys.toList()) { currency = it } }
             EditField(rate, "Ставка, % годовых", if (submitted && rateValue == null) "Введите ставку от 0%" else null,
                 KeyboardType.Decimal) { rate = it.take(28) }
             Panel {
-                DateRow("Открыт", opened) { openEpoch = it.toEpochDay() }
+                DateRow("Открыт", opened, pickerTitle = "Дата открытия") { openEpoch = it.toEpochDay() }
+                if (submitted && opened == null) Text("Выберите дату открытия", Modifier.padding(12.dp), color = colors.error)
                 Rule()
-                DateRow("До", due) { dueEpoch = it.toEpochDay() }
-                if (submitted && due <= opened) Text("Окончание должно быть позже открытия", Modifier.padding(12.dp), color = colors.error)
+                DateRow("До", due, min = opened?.plusDays(1), pickerTitle = "Дата окончания",
+                    calendarStart = due ?: (opened ?: today).plusDays(1)) { dueEpoch = it.toEpochDay() }
+                if (submitted) {
+                    val dateError = when {
+                        due == null -> "Выберите дату окончания"
+                        opened != null && due <= opened -> "Окончание должно быть позже открытия"
+                        else -> null
+                    }
+                    if (dateError != null) Text(dateError, Modifier.padding(12.dp), color = colors.error)
+                }
                 Rule()
                 ChoiceRow("Выплата процентов", payout, payouts) { payout = it }
                 Rule()
@@ -367,7 +376,8 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
             Panel { InfoRow("По времени устройства", reminders.summary(), Icons.Outlined.Notifications) { subpage = "reminders" } }
             Button({
                 submitted = true
-                if (bank != null && name.isNotBlank() && amountValue != null && rateValue != null && due > opened) {
+                if (bank != null && name.isNotBlank() && currency.isNotEmpty() && amountValue != null && rateValue != null &&
+                    opened != null && due != null && due > opened) {
                     val terms = Terms(amountValue, currency, rateValue, opened, due, payout, autoRenew)
                     val since = original?.scheduleSince?.takeIf { !renew && original.terms.due == due && original.reminders == reminders }
                         ?: Instant.now()
@@ -387,19 +397,6 @@ private fun EditField(value: String, label: String, error: String?, keyboard: Ke
         isError = error != null, supportingText = error?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         shape = MaterialTheme.shapes.small, colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = colors.surface, unfocusedContainerColor = colors.surface))
-}
-
-@Composable
-internal fun DateRow(label: String, date: LocalDate, min: LocalDate? = null, max: LocalDate? = null, onChange: (LocalDate) -> Unit) {
-    val context = LocalContext.current
-    InfoRow(label, date.label("dd.MM.yyyy"), Icons.Outlined.CalendarMonth) {
-        DatePickerDialog(context, { _, year, month, day -> onChange(LocalDate.of(year, month + 1, day)) },
-            date.year, date.monthValue - 1, date.dayOfMonth).apply {
-            val zone = ZoneId.systemDefault()
-            if (min != null && (max == null || min <= max)) datePicker.minDate = min.atStartOfDay(zone).toInstant().toEpochMilli()
-            if (max != null) datePicker.maxDate = max.atStartOfDay(zone).toInstant().toEpochMilli()
-        }.show()
-    }
 }
 
 @Composable
@@ -455,7 +452,7 @@ private fun BankPicker(banks: List<Bank>, initialCountry: String, back: () -> Un
 @Composable
 internal fun ReminderEditor(parent: String, subtitle: String, settings: ReminderSettings, deposit: Deposit?, back: () -> Unit,
     allowed: Boolean = true, openPermission: (() -> Unit)? = null, onChange: (ReminderSettings) -> Unit) {
-    val context = LocalContext.current
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
     val now = Instant.now()
     val zone = ZoneId.systemDefault()
     val next = deposit?.copy(reminders = settings)?.let { reminderEvents(it, zone).firstOrNull { event -> event.at > now } }
@@ -486,8 +483,7 @@ internal fun ReminderEditor(parent: String, subtitle: String, settings: Reminder
             SectionTitle("Время на устройстве")
             Panel {
                 InfoRow("По местному времени", settings.time.toString(), Icons.Outlined.Schedule) {
-                    TimePickerDialog(context, { _, h, m -> onChange(settings.copy(time = LocalTime.of(h, m))) },
-                        settings.time.hour, settings.time.minute, true).show()
+                    showTimePicker = true
                 }
             }
             val nextText = when {
@@ -504,6 +500,10 @@ internal fun ReminderEditor(parent: String, subtitle: String, settings: Reminder
                 }
             }
         }
+    }
+    if (showTimePicker) ReminderTimePicker(settings.time, dismiss = { showTimePicker = false }) { time ->
+        showTimePicker = false
+        onChange(settings.copy(time = time))
     }
 }
 
@@ -524,26 +524,19 @@ internal fun CalendarScreen(month: YearMonth, today: LocalDate, deposits: List<D
                             style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                         IconButton({ change(month.plusMonths(1)) }) { Icon(Icons.Outlined.ChevronRight, "Следующий месяц") }
                     }
-                    Row(Modifier.fillMaxWidth()) {
-                        listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach { Text(it, Modifier.weight(1f),
-                            textAlign = TextAlign.Center, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
-                    }
-                    val offset = month.atDay(1).dayOfWeek.value - 1
-                    for (week in 0 until (offset + month.lengthOfMonth() + 6) / 7) {
-                        Row(Modifier.fillMaxWidth()) {
-                            repeat(7) { day ->
-                                val number = week * 7 + day - offset + 1
-                                val date = number.takeIf { it in 1..month.lengthOfMonth() }?.let(month::atDay)
-                                val items = days[date].orEmpty()
-                                val click = if (items.size == 1) ({ open(items.first()) }) else ({ if (date != null) openDate(date) })
-                                Box(Modifier.weight(1f).heightIn(min = 48.dp).then(
-                                    if (items.isEmpty()) Modifier else Modifier.clickable(onClick = click)
-                                ).then(if (date == null) Modifier else Modifier.semantics {
-                                    contentDescription = date.label() + if (items.isNotEmpty()) ", вкладов к закрытию ${items.size}" else if (date == today) ", сегодня" else ""
-                                }), contentAlignment = Alignment.Center) {
-                                    if (date != null) DateMark(number.toString(), items.isNotEmpty(), date == today)
-                                }
-                            }
+                    MonthGrid(month) { date ->
+                        val items = days[date].orEmpty()
+                        val description = buildString {
+                            append(date.label())
+                            if (date == today) append(", сегодня")
+                            if (items.isNotEmpty()) append(", вкладов к закрытию ${items.size}")
+                        }
+                        val select = if (items.isEmpty()) Modifier else Modifier.clickable {
+                            if (items.size == 1) open(items.first()) else openDate(date)
+                        }
+                        Box(Modifier.fillMaxSize().then(select).semantics { contentDescription = description },
+                            contentAlignment = Alignment.Center) {
+                            DateMark(date.dayOfMonth.toString(), items.isNotEmpty(), date == today)
                         }
                     }
                 }
@@ -559,17 +552,6 @@ internal fun CalendarScreen(month: YearMonth, today: LocalDate, deposits: List<D
                 Panel { items.forEachIndexed { index, deposit -> if (index > 0) Rule(); DepositRow(deposit, today) { open(deposit) } } }
             }
         }
-    }
-}
-
-@Composable
-private fun DateMark(text: String, closing: Boolean, today: Boolean) {
-    val cell = androidx.compose.foundation.shape.RoundedCornerShape(5.dp)
-    Box(Modifier.size(if (text.isEmpty()) 17.dp else 32.dp)
-        .background(if (closing) colors.primaryContainer else Color.Transparent, cell), contentAlignment = Alignment.Center) {
-        Text(text, color = if (closing) colors.onPrimaryContainer else colors.onSurface,
-            style = MaterialTheme.typography.bodyMedium, fontWeight = if (closing || today) FontWeight.Bold else FontWeight.Normal)
-        if (today) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).width(10.dp).height(2.dp).background(colors.primary))
     }
 }
 

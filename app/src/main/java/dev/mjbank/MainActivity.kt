@@ -141,6 +141,7 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
         keyboard?.hide()
         if (route != to) stack = stack + to
     }
+    fun addDeposit() = push("new/${java.util.UUID.randomUUID()}")
     fun back() {
         keyboard?.hide()
         route?.let(holder::removeState)
@@ -199,7 +200,7 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
         @Composable fun Root() {
             holder.SaveableStateProvider(page) {
                 when (page) {
-                    "home" -> PortfolioScreen(portfolio, today, { push("new") }, { push("detail/${it.id}") },
+                    "home" -> PortfolioScreen(portfolio, today, ::addDeposit, { push("detail/${it.id}") },
                         { push("date/$it") }, { selectPage("offers") }, { push("archive") })
                     "calendar" -> CalendarScreen(YearMonth.parse(monthId), today, portfolio.deposits, { monthId = it.toString() },
                         { push("detail/${it.id}") }, { push("date/$it") })
@@ -213,12 +214,13 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
         }
         @Composable fun Details(current: String) {
             holder.SaveableStateProvider(current) {
-                when (current.substringBefore('/')) {
-                    "new", "edit", "renew" -> DepositEditor(deposit, current.startsWith("renew"), portfolio, today, ::back) {
-                        portfolio.save(it)
+                val destination = current.substringBefore('/')
+                when (destination) {
+                    "new", "edit", "renew" -> DepositEditor(deposit.takeUnless { destination == "new" }, destination == "renew", portfolio, today, ::back) {
+                        val saved = if (destination == "new") portfolio.create(it) else it.also(portfolio::save)
                         holder.removeState(current)
-                        stack = if (current == "new") listOf("detail/${it.id}") else stack.dropLast(1)
-                        if (it.reminders.enabled && it.reminders.days.isNotEmpty()) askNotifications()
+                        stack = if (destination == "new") listOf("detail/${saved.id}") else stack.dropLast(1)
+                        if (saved.reminders.enabled && saved.reminders.days.isNotEmpty()) askNotifications()
                     }
                     "detail" -> if (deposit != null) {
                         DepositDetail(deposit, today, ::back, { push("edit/${deposit.id}") }, { push("reminder/${deposit.id}") },
