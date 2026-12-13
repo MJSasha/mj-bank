@@ -39,6 +39,7 @@ internal data class FreedomStatementDebit(
 }
 
 private val freedomBankZone = ZoneOffset.ofHours(5)
+internal fun FreedomPurchase.bankDay() = Instant.ofEpochMilli(time).atOffset(freedomBankZone).toLocalDate()
 private val statementCurrency = Regex("""(?m)^\s*Валюта\h+([A-Z]{3})(?:\h|$)""")
 private val statementRow = Regex("""(?m)^\h*(\d{2}\.\d{2}\.\d{4})\h+(\d+)\h+([+−-]?\d+(?:[ ,\u00a0\u202f]\d{3})*[.,]\d{2})\h+""")
 private val statementDate = DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(ResolverStyle.STRICT)
@@ -114,9 +115,17 @@ internal fun freedomCandidates(
     purchase: FreedomPurchase,
     rows: List<FreedomStatementDebit>,
     rates: Map<String, Double>,
-): List<FreedomStatementDebit> {
+): List<FreedomStatementDebit> = rankedFreedomCandidates(purchase, rows, rates).map { it.row }
+
+private data class RankedFreedomDebit(val row: FreedomStatementDebit, val score: Double, val close: Boolean)
+
+private fun rankedFreedomCandidates(
+    purchase: FreedomPurchase,
+    rows: List<FreedomStatementDebit>,
+    rates: Map<String, Double>,
+): List<RankedFreedomDebit> {
     val original = purchase.original
-    val bankDay = Instant.ofEpochMilli(purchase.time).atOffset(freedomBankZone).toLocalDate()
+    val bankDay = purchase.bankDay()
     return rows.mapNotNull { row ->
         val days = ChronoUnit.DAYS.between(bankDay, row.date)
         if (days !in -1L..5L) return@mapNotNull null
@@ -131,8 +140,24 @@ internal fun freedomCandidates(
         val merchantMatches = row.merchant?.let { normalizeMerchant(it) == normalizeMerchant(purchase.merchant) } == true
         val score = (difference?.let { abs(ln(it)) } ?: 0.0) + abs(days) * 0.025 -
             (if (row.originalAmount != null) 0.4 else 0.0) - (if (merchantMatches) 0.3 else 0.0)
-        row to score
-    }.sortedBy { it.second }.map { it.first }
+        val close = row.originalAmount != null || row.currency == original.currency ||
+            (difference != null && abs(difference - 1) <= 0.12 && abs(days) <= 1)
+        RankedFreedomDebit(row, score, close)
+    }.sortedBy { it.score }
 }
 
-private fun normalizeMerchant(value: String) = value.lowercase().filter(Char::isLetterOrDigit)
+internal fun freedomSuggestions(
+    purchases: List<FreedomPurchase>,
+    rows: List<FreedomStatementDebit>,
+    rates: Map<String, Double>,
+): Map<String, FreedomStatementDebit> {
+    val ranked = purchases.filter { it.attempt == null }.associate { it.id to rankedFreedomCandidates(it, rows, rates) }
+    val firstChoices = ranked.values.mapNotNull { it.firstOrNull()?.row?.id }.groupingBy { it }.eachCount()
+    return ranked.mapNotNull { (id, candidates) ->
+        val first = candidates.firstOrNull() ?: return@mapNotNull null
+        val gap = candidates.getOrNull(1)?.let { it.score - first.score } ?: Double.POSITIVE_INFINITY
+        if (first.close && gap >= 0.06 && firstChoices[first.row.id] == 1) id to first.row else null
+    }.toMap()
+}
+
+internal fun normalizeMerchant(value: String) = value.lowercase().filter(Char::isLetterOrDigit)

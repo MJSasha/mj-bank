@@ -39,19 +39,22 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 @Composable
-internal fun DepositPeriodRow(start: LocalDate?, end: LocalDate?, today: LocalDate, onChange: (LocalDate, LocalDate) -> Unit) {
+internal fun DepositPeriodRow(start: LocalDate?, end: LocalDate?, today: LocalDate, title: String = "Период вклада",
+    startLabel: String = "Открытие", endLabel: String = "Окончание", allowSameDay: Boolean = false,
+    onChange: (LocalDate, LocalDate) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    SettingsLink(Icons.Outlined.CalendarMonth, "Период вклада",
+    SettingsLink(Icons.Outlined.CalendarMonth, title,
         if (start != null && end != null) "${start.label("dd.MM.yyyy")} — ${end.label("dd.MM.yyyy")}" else "Выбрать даты") {
         focus.clearFocus()
         keyboard?.hide()
         open = true
     }
     if (open) CalendarDialog(
-        title = "Период вклада", today = today, initialMonth = YearMonth.from(start ?: today),
+        title = title, today = today, initialMonth = YearMonth.from(start ?: today),
         start = start, end = end, range = true, bounds = calendarBounds(start ?: today, end ?: today),
+        startLabel = startLabel, endLabel = endLabel, allowSameDay = allowSameDay,
         dismiss = { open = false },
     ) { first, last ->
         open = false
@@ -83,6 +86,7 @@ private enum class Period { Month, Year }
 @Composable
 private fun CalendarDialog(title: String, today: LocalDate, initialMonth: YearMonth,
     start: LocalDate?, end: LocalDate?, range: Boolean, bounds: ClosedRange<LocalDate>,
+    startLabel: String = "Открытие", endLabel: String = "Окончание", allowSameDay: Boolean = false,
     dismiss: () -> Unit, confirm: (LocalDate, LocalDate?) -> Unit) {
     var firstEpoch by rememberSaveable { mutableStateOf(start?.toEpochDay()) }
     var lastEpoch by rememberSaveable { mutableStateOf(end?.toEpochDay()) }
@@ -102,8 +106,8 @@ private fun CalendarDialog(title: String, today: LocalDate, initialMonth: YearMo
                     Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Heading(title)
                         if (range) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RangeEndpoint("Открытие", first, first == null || last != null, Modifier.weight(1f))
-                            RangeEndpoint("Окончание", last, first != null && last == null, Modifier.weight(1f))
+                            RangeEndpoint(startLabel, first, first == null || last != null, Modifier.weight(1f))
+                            RangeEndpoint(endLabel, last, first != null && last == null, Modifier.weight(1f))
                         }
                     }
                     MonthBrowser(month, bounds, { period = it.toString() }) {
@@ -115,8 +119,8 @@ private fun CalendarDialog(title: String, today: LocalDate, initialMonth: YearMo
                             val dateLabel = buildString {
                                 append(date.label("d MMMM yyyy"))
                                 if (date == today) append(", сегодня")
-                                if (range && isFirst) append(", открытие")
-                                if (isLast) append(", окончание")
+                                if (range && isFirst) append(", ${startLabel.lowercase(russian)}")
+                                if (isLast) append(", ${endLabel.lowercase(russian)}")
                             }
                             Box(
                                 Modifier.fillMaxSize().selectable(isInside || isFirst, enabled = enabled, role = Role.Button,
@@ -124,7 +128,7 @@ private fun CalendarDialog(title: String, today: LocalDate, initialMonth: YearMo
                                         if (!range || first == null || last != null) {
                                             firstEpoch = date.toEpochDay()
                                             lastEpoch = null
-                                        } else if (date != first) {
+                                        } else if (date != first || allowSameDay) {
                                             firstEpoch = minOf(first, date).toEpochDay()
                                             lastEpoch = maxOf(first, date).toEpochDay()
                                         }

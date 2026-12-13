@@ -14,9 +14,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,7 +36,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Unit, back: () -> Unit) {
     val context = LocalContext.current
@@ -42,6 +47,12 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
     val scope = rememberCoroutineScope()
     var purchases by remember { mutableStateOf(inbox.pending()) }
     var statement by remember { mutableStateOf(inbox.statementRows()) }
+    var reservedStatement by remember { mutableStateOf(inbox.statementRows(used = true)) }
+    var hidden by remember { mutableStateOf(inbox.hiddenIds()) }
+    var showHidden by rememberSaveable { mutableStateOf(false) }
+    var showSent by rememberSaveable { mutableStateOf(false) }
+    var startDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var endDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var hasAccess by remember { mutableStateOf(false) }
     var hasToken by remember { mutableStateOf(connection.hasToken) }
     var showToken by remember { mutableStateOf(!hasToken) }
@@ -50,7 +61,8 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
     var accounts by remember { mutableStateOf<ZenAccounts?>(null) }
     var pickingAccount by remember { mutableStateOf(false) }
     var activePurchase by remember { mutableStateOf<String?>(null) }
-    var chosenStatement by remember { mutableStateOf<String?>(null) }
+    var choices by remember { mutableStateOf(emptyMap<String, String?>()) }
+    var reviewDuplicateRow by remember { mutableStateOf<String?>(null) }
     var candidateLimit by remember { mutableIntStateOf(5) }
     var showUnpaired by remember { mutableStateOf(false) }
     var unpairedLimit by remember { mutableIntStateOf(10) }
@@ -63,7 +75,10 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
 
     DisposableEffect(inbox) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key != null && ':' !in key) purchases = inbox.pending()
+            if (key != null && ':' !in key) {
+                purchases = inbox.pending()
+                reservedStatement = inbox.statementRows(used = true)
+            }
         }
         inbox.prefs.registerOnSharedPreferenceChangeListener(listener)
         purchases = inbox.pending()
@@ -86,6 +101,9 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
             if (inbox.enabled) {
                 inbox.addStatement(rows)
                 statement = inbox.statementRows()
+                startDay = rows.minOf { it.date }.toEpochDay()
+                endDay = rows.maxOf { it.date }.toEpochDay()
+                checkedRows = emptySet()
                 info = "Строк в выписке: ${rows.size}"
             }
         } catch (cancelled: CancellationException) {
@@ -136,7 +154,47 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
     LaunchedEffect(Unit) { if (hasToken) connect() }
 
     val selectedAccount = accounts?.accounts?.firstOrNull { it.id == accountId }
-    fun send(entries: List<Pair<FreedomPurchase, FreedomStatementDebit?>>) {
+    val eligiblePurchases = remember(purchases, hidden) { purchases.filterNot { it.id in hidden } }
+    val available = remember(statement, hidden, selectedAccount) {
+        statement.filter { it.id !in hidden && (selectedAccount == null || it.currency == selectedAccount.currency) }
+    }
+    val suggested = remember(eligiblePurchases, available, accounts?.rates) {
+        freedomSuggestions(eligiblePurchases, available, accounts?.rates.orEmpty())
+    }
+    val pairs = remember(suggested, choices, eligiblePurchases, available) {
+        val availableById = available.associateBy { it.id }
+        val eligibleIds = eligiblePurchases.filter { it.attempt == null }.mapTo(mutableSetOf()) { it.id }
+        val manual = choices.mapNotNull { (id, debit) ->
+            availableById[debit]?.takeIf { id in eligibleIds }?.let { id to it }
+        }.toMap()
+        val occupied = manual.values.mapTo(mutableSetOf()) { it.id }
+        manual + suggested.filter { (id, row) -> id !in choices && row.id !in occupied }
+    }
+    fun inPeriod(date: LocalDate): Boolean {
+        val day = date.toEpochDay()
+        return (startDay == null || day >= requireNotNull(startDay)) && (endDay == null || day <= requireNotNull(endDay))
+    }
+    val visiblePurchases = eligiblePurchases.filter { inPeriod(it.date) || pairs[it.id]?.date?.let(::inPeriod) == true }
+    val occupied = pairs.values.mapTo(mutableSetOf()) { it.id }
+    val unpaired = available.filter { inPeriod(it.date) && it.id !in occupied }
+    val pendingRows = remember(purchases) { purchases.mapNotNull { it.attempt?.statementId }.toSet() }
+    val reservedById = remember(reservedStatement) { reservedStatement.associateBy { it.id } }
+    val visibleSent = reservedStatement.filter { it.id !in pendingRows && inPeriod(it.date) }
+    val duplicateIndex = remember(accounts) { FreedomDuplicates(accounts?.expenses?.values.orEmpty()) }
+    fun duplicates(purchase: FreedomPurchase, row: FreedomStatementDebit): List<FreedomDuplicate> =
+        selectedAccount?.let { duplicateIndex.find(it.id, purchase, row, accounts?.instruments.orEmpty()) }.orEmpty()
+
+    val ready = visiblePurchases.mapNotNull { purchase ->
+        pairs[purchase.id]?.takeIf { duplicates(purchase, it).isEmpty() }?.let { purchase to it }
+    }
+
+    fun hide(vararg ids: String) {
+        inbox.hide(*ids)
+        hidden = inbox.hiddenIds()
+        checkedRows = checkedRows - ids.toSet()
+    }
+
+    fun send(entries: List<Pair<FreedomPurchase, FreedomStatementDebit?>>, acknowledged: Set<String> = emptySet()) {
         val account = selectedAccount ?: return
         val snapshot = accounts ?: return
         if (busy || !inbox.enabled) return
@@ -145,15 +203,26 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
         error = null
         scope.launch {
             var sent = 0
+            var skipped = 0
             try {
                 val token = withContext(Dispatchers.IO) { connection.readToken() }
                     ?: throw FreedomSyncError("Подключи Дзен-мани.")
                 val client = FreedomZenmoney(token)
-                var cursor = snapshot.timestamp
+                val current = withContext(Dispatchers.IO) { client.refreshExpenses(snapshot) }
+                accounts = current
+                val found = FreedomDuplicates(current.expenses.values)
+                var cursor = current.timestamp
                 for ((purchase, row) in entries) {
                     if (!inbox.enabled) break
                     val instrument = snapshot.instruments[purchase.original.currency]
                     val previous = purchase.attempt
+                    val candidate = row ?: previous?.statementId?.let(reservedById::get)
+                    if (candidate != null &&
+                        found.find(account.id, purchase, candidate, current.instruments).any { it.expense.id !in acknowledged }
+                    ) {
+                        skipped++
+                        continue
+                    }
                     val attempt = if (previous != null) {
                         if (previous.account != account.id) throw FreedomSyncError("Выбери счёт, с которого начали отправку.")
                         previous
@@ -170,18 +239,18 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                     }
                     val tag = purchase.original.category?.trim()?.lowercase()?.let(snapshot.expenseTags::get)
                     cursor = withContext(Dispatchers.IO) { client.send(purchase, attempt, account, instrument, tag) }
-                    accounts = snapshot.copy(timestamp = cursor)
                     inbox.finish(purchase.id)
                     sent++
                 }
-                activePurchase = null
-                chosenStatement = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 error = freedomError(failure)
             } finally {
-                if (sent > 0) info = "Записано в Дзен-мани: $sent"
+                info = listOfNotNull(
+                    "Записано в Дзен-мани: $sent".takeIf { sent > 0 },
+                    "Нужно сверить с Дзен-мани: $skipped".takeIf { skipped > 0 },
+                ).joinToString(". ").takeIf { it.isNotEmpty() }
                 busy = false
             }
         }
@@ -238,7 +307,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                     accountId = account.id
                                     connection.accountId = account.id
                                     checkedRows = emptySet()
-                                    chosenStatement = null
+                                    choices = emptyMap()
                                     pickingAccount = false
                                 }
                             }
@@ -254,23 +323,57 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
             info?.let { Text(it, status, color = colors.onSurfaceVariant) }
             error?.let { Text(it, status, color = colors.error) }
 
-            val available = remember(statement, selectedAccount) {
-                statement.filter { selectedAccount == null || it.currency == selectedAccount.currency }
+            val today = LocalDate.now()
+            SettingsGroup {
+                DepositPeriodRow(startDay?.let(LocalDate::ofEpochDay), endDay?.let(LocalDate::ofEpochDay), today,
+                    title = "Период сверки", startLabel = "Начало", endLabel = "Конец", allowSameDay = true) { first, last ->
+                    startDay = first.toEpochDay()
+                    endDay = last.toEpochDay()
+                    checkedRows = emptySet()
+                }
+                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton({
+                        startDay = today.withDayOfMonth(1).toEpochDay()
+                        endDay = today.toEpochDay()
+                        checkedRows = emptySet()
+                    }, Modifier.heightIn(min = 48.dp)) { Text("Этот месяц") }
+                    TextButton({
+                        startDay = today.minusMonths(1).withDayOfMonth(1).toEpochDay()
+                        endDay = today.withDayOfMonth(1).minusDays(1).toEpochDay()
+                        checkedRows = emptySet()
+                    }, Modifier.heightIn(min = 48.dp)) { Text("Прошлый месяц") }
+                    TextButton({
+                        startDay = null
+                        endDay = null
+                        checkedRows = emptySet()
+                    }, Modifier.heightIn(min = 48.dp), enabled = startDay != null) { Text("Все даты") }
+                }
+            }
+            if (ready.isNotEmpty() && selectedAccount != null) {
+                Button({ send(ready) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy) {
+                    Text("Записать в Дзен-мани · ${ready.size}")
+                }
             }
             Text("Покупки из уведомлений", style = MaterialTheme.typography.titleMedium)
-            if (purchases.isEmpty()) {
-                Hint("Новые покупки появятся здесь после уведомления Freedom Banker.")
+            if (visiblePurchases.isEmpty()) {
+                Hint("За выбранный период нет покупок в очереди.")
             } else {
                 SettingsGroup {
-                    purchases.forEachIndexed { index, purchase ->
+                    visiblePurchases.forEachIndexed { index, purchase ->
                         if (index > 0) SettingsLine()
                         val expanded = activePurchase == purchase.id
+                        val paired = pairs[purchase.id]
+                        val retry = purchase.attempt?.statementId?.let(reservedById::get)
+                        val matchedRow = paired ?: retry
+                        val matches = matchedRow?.let { duplicates(purchase, it) }.orEmpty()
                         SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, purchase.merchant.ifBlank { "Списание без уведомления" },
                             listOfNotNull("${purchase.original.value.formatted()} ${purchase.original.currency}",
-                                purchase.date.label(), purchase.original.category).joinToString(" · "),
+                                purchase.date.label(), purchase.original.category,
+                                matchedRow?.let {
+                                    if (matches.isEmpty()) "${it.amount.formatted()} ${it.currency}" else "Проверить дубль"
+                                }).joinToString(" · "),
                             expanded = expanded) {
                             activePurchase = if (expanded) null else purchase.id
-                            chosenStatement = null
                             candidateLimit = 5
                         }
                         if (expanded) {
@@ -278,7 +381,6 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                 if (purchase.attempt == null) freedomCandidates(purchase, available, accounts?.rates.orEmpty())
                                 else emptyList()
                             }
-                            val picked = candidates.firstOrNull { it.id == chosenStatement }
                             val attempt = purchase.attempt
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -289,19 +391,36 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                         else "В выписке нет подходящих строк для этой покупки.")
                                 } else {
                                     Hint("Проверь дату и сумму списания. Курс используется только для поиска пары.")
-                                    candidates.take(candidateLimit).forEach { row ->
-                                        DebitChoice(row, row.id == chosenStatement, true, !busy) { chosenStatement = row.id }
+                                    val free = candidates.filter { it.id !in occupied || it.id == paired?.id }
+                                    free.take(candidateLimit).forEach { row ->
+                                        DebitChoice(row, row.id == paired?.id, true, !busy) {
+                                            choices = choices + (purchase.id to row.id)
+                                        }
                                     }
-                                    if (candidateLimit < candidates.size) {
+                                    if (free.isEmpty()) Hint("Эти строки уже выбраны для других покупок.")
+                                    if (candidateLimit < free.size) {
                                         TextButton({ candidateLimit += 10 }, Modifier.heightIn(min = 48.dp)) {
                                             Text("Ещё строки")
                                         }
                                     }
                                 }
-                                if (picked != null || attempt != null) {
-                                    Button({ send(listOf(purchase to picked)) }, Modifier.heightIn(min = 48.dp),
+                                if (matchedRow != null && matches.isNotEmpty()) {
+                                    DuplicateActions(matches, !busy,
+                                        keep = { hide(purchase.id, matchedRow.id) },
+                                        send = { send(listOf(purchase to matchedRow), matches.mapTo(mutableSetOf()) { it.expense.id }) })
+                                } else if (attempt != null) {
+                                    Button({ send(listOf(purchase to null)) }, Modifier.heightIn(min = 48.dp),
                                         enabled = !busy && selectedAccount != null) {
-                                        Text(if (attempt == null) "Записать в Дзен-мани" else "Повторить отправку")
+                                        Text("Повторить отправку")
+                                    }
+                                }
+                                if (attempt == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (paired != null) {
+                                        TextButton({ choices = choices + (purchase.id to null) },
+                                            Modifier.heightIn(min = 48.dp), enabled = !busy) { Text("Снять выбор") }
+                                    }
+                                    TextButton({ hide(purchase.id) }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
+                                        Text("Убрать покупку")
                                     }
                                 }
                             }
@@ -310,28 +429,97 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                 }
             }
 
-            if (statement.isNotEmpty()) {
-                Text("Без подтверждённой пары", style = MaterialTheme.typography.titleMedium)
+            if (unpaired.isNotEmpty()) {
+                Text("Без пары", style = MaterialTheme.typography.titleMedium)
                 SettingsGroup {
-                    SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, "Строки выписки", "Для записи без категории",
+                    SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, "Строки выписки · ${unpaired.size}", "Для записи без категории",
                         expanded = showUnpaired) { showUnpaired = !showUnpaired }
                     if (showUnpaired) {
-                        val selected = available.filter { it.id in checkedRows }
+                        val selectable = unpaired.filter { duplicates(it.withoutPush(), it).isEmpty() }
+                        val selected = selectable.filter { it.id in checkedRows }
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (available.isEmpty()) Hint("В выписке нет свободных строк в валюте выбранного счёта.")
-                            available.take(unpairedLimit).forEach { row ->
-                                DebitChoice(row, row.id in checkedRows, false, !busy) {
-                                    checkedRows = if (row.id in checkedRows) checkedRows - row.id else checkedRows + row.id
+                            if (selectable.isNotEmpty()) {
+                                val allSelected = selected.size == selectable.size
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton({
+                                        checkedRows = if (allSelected) emptySet() else selectable.mapTo(mutableSetOf()) { it.id }
+                                    }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
+                                        Text(when {
+                                            allSelected -> "Снять выбор"
+                                            selectedAccount == null -> "Выбрать все"
+                                            else -> "Выбрать все без дублей"
+                                        })
+                                    }
+                                    if (selected.isNotEmpty()) {
+                                        TextButton({ hide(*selected.map { it.id }.toTypedArray()) },
+                                            Modifier.heightIn(min = 48.dp), enabled = !busy) {
+                                            Text("Убрать выбранные")
+                                        }
+                                    }
+                                }
+                                if (selected.isNotEmpty()) {
+                                    FilledTonalButton({ send(selected.map { it.withoutPush() to it }) },
+                                        Modifier.heightIn(min = 48.dp), enabled = !busy && selectedAccount != null) {
+                                        Text("Записать без категории · ${selected.size}")
+                                    }
                                 }
                             }
-                            if (unpairedLimit < available.size) {
+                            unpaired.take(unpairedLimit).forEach { row ->
+                                val withoutPush = row.withoutPush()
+                                val matches = duplicates(withoutPush, row)
+                                if (matches.isEmpty()) {
+                                    DebitChoice(row, row.id in checkedRows, false, !busy, remove = { hide(row.id) }) {
+                                        checkedRows = if (row.id in checkedRows) checkedRows - row.id else checkedRows + row.id
+                                    }
+                                } else {
+                                    SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, row.debitLabel(), "Проверить дубль",
+                                        expanded = reviewDuplicateRow == row.id) {
+                                        reviewDuplicateRow = if (reviewDuplicateRow == row.id) null else row.id
+                                    }
+                                    if (reviewDuplicateRow == row.id) DuplicateActions(matches, !busy,
+                                        keep = { hide(row.id) },
+                                        send = { send(listOf(withoutPush to row), matches.mapTo(mutableSetOf()) { it.expense.id }) })
+                                }
+                            }
+                            if (unpairedLimit < unpaired.size) {
                                 TextButton({ unpairedLimit += 10 }, Modifier.heightIn(min = 48.dp)) { Text("Ещё строки") }
                             }
-                            if (available.isNotEmpty()) {
-                                Button({ send(selected.map { it.withoutPush() to it }) }, Modifier.heightIn(min = 48.dp),
-                                    enabled = selected.isNotEmpty() && !busy && selectedAccount != null) {
-                                    Text("Записать без категории")
+                        }
+                    }
+                }
+            }
+            if (visibleSent.isNotEmpty()) {
+                SettingsGroup {
+                    SettingsLink(Icons.Outlined.History, "Отправлено · ${visibleSent.size}", "Из MJ Bank в Дзен-мани",
+                        expanded = showSent) { showSent = !showSent }
+                    if (showSent) {
+                        visibleSent.forEach { row ->
+                            SettingsLine()
+                            Column(Modifier.padding(16.dp)) {
+                                Text(row.debitLabel())
+                                Hint("Строка выписки № ${row.reference}")
+                            }
+                        }
+                    }
+                }
+            }
+            val hiddenPurchases = purchases.filter { it.id in hidden }
+            val hiddenStatements = statement.filter { it.id in hidden }
+            val hiddenCount = hiddenPurchases.size + hiddenStatements.size
+            if (hiddenCount > 0) {
+                SettingsGroup {
+                    SettingsLink(Icons.Outlined.DeleteOutline, "Убрано · $hiddenCount", "Можно вернуть в сверку",
+                        expanded = showHidden) { showHidden = !showHidden }
+                    if (showHidden) {
+                        val removed = hiddenPurchases.map { it.id to it.merchant.ifBlank { "Списание без уведомления" } } +
+                            hiddenStatements.map { it.id to it.debitLabel() }
+                        for ((id, label) in removed) {
+                            SettingsLine()
+                            SettingsLink(Icons.Outlined.History, label, "Вернуть в сверку") {
+                                if (!busy) {
+                                    inbox.restore(id)
+                                    hidden = inbox.hiddenIds()
                                 }
                             }
                         }
@@ -343,17 +531,40 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
 }
 
 @Composable
-private fun DebitChoice(row: FreedomStatementDebit, selected: Boolean, single: Boolean, enabled: Boolean, choose: () -> Unit) {
+private fun DebitChoice(row: FreedomStatementDebit, selected: Boolean, single: Boolean, enabled: Boolean,
+    remove: (() -> Unit)? = null, choose: () -> Unit) {
     val action = if (single) Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = choose)
     else Modifier.toggleable(selected, enabled = enabled, role = Role.Checkbox, onValueChange = { choose() })
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(action).padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (single) RadioButton(selected, onClick = null, enabled = enabled)
-        else Checkbox(selected, onCheckedChange = null, enabled = enabled)
-        Column {
-            Text("${row.amount.formatted()} ${row.currency}")
-            Hint(listOfNotNull(row.date.label("d MMMM yyyy"), row.merchant, "№ ${row.reference}").joinToString(" · "))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).heightIn(min = 48.dp).then(action).padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (single) RadioButton(selected, onClick = null, enabled = enabled)
+            else Checkbox(selected, onCheckedChange = null, enabled = enabled)
+            Column {
+                Text("${row.amount.formatted()} ${row.currency}")
+                Hint(listOfNotNull(row.date.label("d MMMM yyyy"), row.merchant, "№ ${row.reference}").joinToString(" · "))
+            }
         }
+        if (remove != null) IconButton(remove, Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), enabled = enabled) {
+            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Убрать строку выписки")
+        }
+    }
+}
+
+private fun FreedomStatementDebit.debitLabel() = "${amount.formatted()} $currency · ${date.label("d MMMM yyyy")}"
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DuplicateActions(matches: List<FreedomDuplicate>, enabled: Boolean, keep: () -> Unit, send: () -> Unit) {
+    Hint(if (matches.size == 1 && matches.first().corroborated) "Совпадение в Дзен-мани" else "Возможный дубль в Дзен-мани")
+    matches.take(3).forEach { match ->
+        val expense = match.expense
+        Text(listOf(expense.date.label("d MMMM yyyy"), expense.merchant.ifBlank { "Без получателя" }).joinToString(" · "))
+    }
+    if (matches.size > 3) Hint("Других совпадений: ${matches.size - 3}")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(keep, Modifier.heightIn(min = 48.dp), enabled = enabled) { Text("Уже записано") }
+        TextButton(send, Modifier.heightIn(min = 48.dp), enabled = enabled) { Text("Записать отдельно") }
     }
 }
 

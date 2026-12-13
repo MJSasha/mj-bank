@@ -9,6 +9,7 @@ import java.io.IOException
 import java.math.BigDecimal
 import java.security.KeyStore
 import java.time.Instant
+import java.time.LocalDate
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -66,6 +67,7 @@ internal data class ZenAccounts(
     val accounts: List<ZenAccount>,
     val expenseTags: Map<String, String>,
     val rates: Map<String, Double>,
+    val expenses: Map<String, ExistingFreedomExpense>,
 )
 internal class FreedomSyncError(message: String) : IOException(message)
 
@@ -94,7 +96,21 @@ internal class FreedomZenmoney(private val token: String) {
             .groupBy { it.getString("title").trim().lowercase() }
             .mapNotNull { (title, matches) -> matches.singleOrNull()?.let { title to it.getString("id") } }
             .toMap()
-        return ZenAccounts(result.getLong("serverTimestamp"), instruments, accounts.sortedBy { it.name }, expenseTags, rates)
+        val expenses = result.expenseChanges().mapNotNull { (_, expense) -> expense }.associateBy { it.id }
+        return ZenAccounts(result.getLong("serverTimestamp"), instruments, accounts.sortedBy { it.name }, expenseTags, rates,
+            expenses)
+    }
+
+    fun refreshExpenses(snapshot: ZenAccounts): ZenAccounts {
+        val result = diff(snapshot.timestamp)
+        val expenses = snapshot.expenses.toMutableMap()
+        for ((id, expense) in result.expenseChanges()) {
+            if (expense == null) expenses.remove(id) else expenses[id] = expense
+        }
+        result.rows("deletion").filter { it.optString("object") == "transaction" }.forEach {
+            expenses.remove(it.getString("id").lowercase())
+        }
+        return snapshot.copy(timestamp = result.getLong("serverTimestamp"), expenses = expenses)
     }
 
     fun send(purchase: FreedomPurchase, attempt: FreedomAttempt, account: ZenAccount, originalInstrument: Int?, tag: String?): Long {
@@ -135,6 +151,25 @@ internal class FreedomZenmoney(private val token: String) {
 }
 
 private fun JSONObject.rows(key: String) = optJSONArray(key)?.objects().orEmpty()
+
+private fun JSONObject.expenseChanges() = rows("transaction").mapNotNull { row ->
+    val id = row.optString("id").takeIf { it.isNotBlank() }?.lowercase() ?: return@mapNotNull null
+    val account = row.optString("outcomeAccount").lowercase()
+    val amount = row.opt("outcome")?.toString()?.toBigDecimalOrNull()
+    val date = runCatching { LocalDate.parse(row.optString("date")) }.getOrNull()
+    val expense = if (!row.optBoolean("deleted") && account.isNotEmpty() &&
+        account.equals(row.optString("incomeAccount"), ignoreCase = true) && row.optDouble("income") == 0.0 &&
+        amount != null && amount.signum() > 0 && date != null
+    ) {
+        ExistingFreedomExpense(id, account, amount, date,
+            sequenceOf("payee", "originalPayee").filterNot(row::isNull).map { row.optString(it) }
+                .firstOrNull { it.isNotBlank() }.orEmpty(),
+            row.opt("opOutcome")?.toString()?.toBigDecimalOrNull(),
+            row.optInt("opOutcomeInstrument", -1).takeIf { it > 0 },
+        )
+    } else null
+    id to expense
+}
 
 private fun JSONObject.containsTransaction(id: String) =
     rows("transaction").any { it.optString("id").equals(id, ignoreCase = true) }

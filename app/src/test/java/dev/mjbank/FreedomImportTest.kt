@@ -59,4 +59,37 @@ class FreedomImportTest {
         assertNull(rows.first().withoutPush().original.category)
         assertEquals(localDay, purchase.date)
     }
+
+    @Test
+    fun onlySuggestsOneToOnePairsThatAreClearlyAhead() {
+        val day = LocalDate.parse("2026-12-13")
+        val purchase = FreedomPurchase("push1", "Test Store", FreedomAmount(BigDecimal("800"), "RSD"),
+            Instant.parse("2026-12-13T10:00:00Z").toEpochMilli(), day)
+        val exact = FreedomStatementDebit("111", day, BigDecimal("4100"), "KZT")
+        val close = FreedomStatementDebit("112", day, BigDecimal("4099"), "KZT")
+        val different = FreedomStatementDebit("113", day, BigDecimal("6100"), "KZT")
+        val rates = mapOf("RSD" to 5.0, "KZT" to 1.0)
+        assertEquals(mapOf("push1" to exact), freedomSuggestions(listOf(purchase), listOf(exact, different), rates))
+        assertEquals(emptyMap<String, FreedomStatementDebit>(), freedomSuggestions(listOf(purchase), listOf(exact, close), rates))
+        assertEquals(emptyMap<String, FreedomStatementDebit>(),
+            freedomSuggestions(listOf(purchase, purchase.copy(id = "push2")), listOf(exact, different), rates))
+    }
+
+    @Test
+    fun distinguishesExistingExpenseFromAmountOnlyAndOtherAccounts() {
+        val localDay = LocalDate.parse("2026-12-12")
+        val bankDay = localDay.plusDays(1)
+        val purchase = FreedomPurchase("push1", "Test Store", FreedomAmount(BigDecimal("799.99"), "RSD"),
+            Instant.parse("2026-12-12T22:30:00Z").toEpochMilli(), localDay)
+        val row = FreedomStatementDebit("111", bankDay, BigDecimal("4100.00"), "KZT")
+        val exact = ExistingFreedomExpense("booked", "CARD", BigDecimal("4100"), localDay, "test-store", null, null)
+        val weak = exact.copy(id = "possible", date = bankDay, merchant = "Different Store")
+        val foreign = weak.copy(id = "original", originalAmount = BigDecimal("799.990"), originalInstrument = 23)
+        val history = FreedomDuplicates(listOf(weak, exact, foreign,
+            exact.copy(id = "push1"), exact.copy(id = "other", account = "Other")))
+        assertEquals(listOf(FreedomDuplicate(exact, true), FreedomDuplicate(foreign, true), FreedomDuplicate(weak, false)),
+            history.find("card", purchase, row, mapOf("RSD" to 23)))
+        assertEquals(listOf(FreedomDuplicate(weak, false), FreedomDuplicate(foreign, false)),
+            history.find("card", row.withoutPush(), row, emptyMap()))
+    }
 }

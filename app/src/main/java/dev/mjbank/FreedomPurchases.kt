@@ -103,6 +103,16 @@ internal class FreedomInbox(private val context: Context) {
         prefs.edit { putBoolean(id, true) }
     }
 
+    fun hiddenIds(): Set<String> = prefs.getStringSet("setting:hidden", emptySet()).orEmpty().toSet()
+
+    fun hide(vararg ids: String) {
+        prefs.edit { putStringSet("setting:hidden", hiddenIds() + ids) }
+    }
+
+    fun restore(id: String) {
+        prefs.edit { putStringSet("setting:hidden", hiddenIds() - id) }
+    }
+
     fun addStatement(rows: List<FreedomStatementDebit>) {
         prefs.edit {
             for (row in rows) {
@@ -114,9 +124,9 @@ internal class FreedomInbox(private val context: Context) {
         }
     }
 
-    fun statementRows(): List<FreedomStatementDebit> = prefs.all.mapNotNull { (key, raw) ->
+    fun statementRows(used: Boolean = false): List<FreedomStatementDebit> = prefs.all.mapNotNull { (key, raw) ->
         val id = key.removePrefix("statement:")
-        if (key == id || prefs.getBoolean("used:$id", false)) return@mapNotNull null
+        if (key == id || prefs.getBoolean("used:$id", false) != used) return@mapNotNull null
         val json = JSONObject(raw as String)
         FreedomStatementDebit(json.getString("reference"), LocalDate.parse(json.getString("date")),
             json.getString("amount").toBigDecimal(), json.getString("currency"),
