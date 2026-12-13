@@ -77,7 +77,7 @@ window.MJ_BANKS = [
     "name": "Банк ДОМ.РФ",
     "aliases": "домрф dom rf",
     "icon": "icons/ru-domrf.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=domrfbank.ru&sz=128"
+    "iconSource": "https://dezigma.com/files/logos/dom-rf-bank/previews/icon.svg"
   },
   {
     "id": "ru-raif",
@@ -133,7 +133,7 @@ window.MJ_BANKS = [
     "name": "Ак Барс Банк",
     "aliases": "акбарс ak bars",
     "icon": "icons/ru-akbars.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=akbars.ru&sz=128"
+    "iconSource": "https://dezigma.com/files/logos/ak-bars/icon.svg"
   },
   {
     "id": "ru-bspb",
@@ -173,7 +173,7 @@ window.MJ_BANKS = [
     "name": "Ренессанс Банк",
     "aliases": "ренессанс кредит renaissance",
     "icon": "icons/ru-ren.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=rencredit.ru&sz=128"
+    "iconSource": "https://dezigma.com/files/logos/renaissance/icon.svg"
   },
   {
     "id": "ru-avangard",
@@ -181,7 +181,7 @@ window.MJ_BANKS = [
     "name": "Авангард",
     "aliases": "avangard",
     "icon": "icons/ru-avangard.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=avangard.ru&sz=128"
+    "iconSource": "https://images.seeklogo.com/logo-png/26/1/bank-avangard-logo-png_seeklogo-260037.png"
   },
   {
     "id": "ru-sinara",
@@ -221,7 +221,7 @@ window.MJ_BANKS = [
     "name": "Экспобанк",
     "aliases": "expobank",
     "icon": "icons/ru-expobank.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=expobank.ru&sz=64"
+    "iconSource": "https://dezigma.com/files/logos/ekspobank/full.svg"
   },
   {
     "id": "ru-levob",
@@ -229,7 +229,7 @@ window.MJ_BANKS = [
     "name": "Левобережный",
     "aliases": "левобережный novosibirsk",
     "icon": "icons/ru-levob.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=nskbl.ru&sz=128"
+    "iconSource": "https://static.tildacdn.com/tild3664-6531-4132-a161-383063643139/BL-novyj-logo-2strok.png"
   },
   {
     "id": "ru-centr",
@@ -237,7 +237,7 @@ window.MJ_BANKS = [
     "name": "Центр-инвест",
     "aliases": "центр инвест center invest",
     "icon": "icons/ru-centr.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=centrinvest.ru&sz=128"
+    "iconSource": "https://centrinvest.ru/favicon.svg"
   },
   {
     "id": "kz-kaspi",
@@ -261,7 +261,7 @@ window.MJ_BANKS = [
     "name": "Банк ЦентрКредит",
     "aliases": "бцк bcc centercredit",
     "icon": "icons/kz-bcc.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=bcc.kz&sz=128"
+    "iconSource": "https://www.bcc.kz/themes/bcc/assets/images/logo.svg"
   },
   {
     "id": "kz-forte",
@@ -269,7 +269,7 @@ window.MJ_BANKS = [
     "name": "ForteBank",
     "aliases": "форте forte",
     "icon": "icons/kz-forte.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=forte.kz&sz=128"
+    "iconSource": "https://forte.kz/docs/forte-logos.zip"
   },
   {
     "id": "kz-freedom",
@@ -277,7 +277,7 @@ window.MJ_BANKS = [
     "name": "Freedom Bank",
     "aliases": "фридом freedom finance",
     "icon": "icons/kz-freedom.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=bankffin.kz&sz=128"
+    "iconSource": "https://bankffin.kz/images/invest-card-promo/briefcase-icons/bankffin.svg"
   },
   {
     "id": "kz-otbasy",
@@ -285,7 +285,7 @@ window.MJ_BANKS = [
     "name": "Отбасы банк",
     "aliases": "отбасы otbasy жилстройсбербанк",
     "icon": "icons/kz-otbasy.png",
-    "iconSource": "https://hcsbk.kz/favicon.ico"
+    "iconSource": "https://hcsbk.kz/local/templates/.default/images/logo-otbasy-bank_white.svg"
   },
   {
     "id": "kz-alatau",
@@ -309,7 +309,7 @@ window.MJ_BANKS = [
     "name": "Евразийский банк",
     "aliases": "eurasian",
     "icon": "icons/kz-eurasian.png",
-    "iconSource": "https://eubank.kz/icons-frontend/icon.ico"
+    "iconSource": "https://eubank.kz/_next/static/media/euro-logo.5a5699a7.webp"
   },
   {
     "id": "kz-home",
@@ -382,7 +382,7 @@ window.MJ_BANKS = [
     "name": "Kazakhstan-Ziraat International Bank",
     "aliases": "зираат кзи kzi",
     "icon": "icons/kz-ziraat.png",
-    "iconSource": "https://kzibank.kz/favicon.ico"
+    "iconSource": "https://kzibank.kz/media/fxjlbtqx/logo-kazakistan.png"
   },
   {
     "id": "kz-boc",
@@ -390,7 +390,7 @@ window.MJ_BANKS = [
     "name": "Банк Китая в Казахстане",
     "aliases": "bank of china",
     "icon": "icons/kz-boc.png",
-    "iconSource": "https://www.bankofchina.com/favicon.ico"
+    "iconSource": "https://www.boc.cn/english/images/LOGO.png"
   },
   {
     "id": "kz-icbc",
@@ -413,7 +413,7 @@ window.MJ_BANKS = [
     "country": "KZ",
     "name": "BNK Commercial Bank",
     "aliases": "биэнкей",
-    "icon": "icons/kz-bnk.svg",
+    "icon": "icons/kz-bnk.png",
     "iconSource": "https://bnkcommercialbank.kz/assets/mini-logo-C9Wj0QX_.svg"
   },
   {
@@ -446,7 +446,7 @@ window.MJ_BANKS = [
     "name": "UniCredit Bank Srbija",
     "aliases": "юникредит уникредит",
     "icon": "icons/rs-unicredit.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=unicreditbank.rs&sz=128"
+    "iconSource": "https://unicreditbank.rs/etc/designs/cee2020-pws/img/side_menu/unicredit-logo.svg"
   },
   {
     "id": "rs-nlb",
@@ -462,7 +462,7 @@ window.MJ_BANKS = [
     "name": "AikBank",
     "aliases": "аик ајк aik banka eurobank direktna",
     "icon": "icons/rs-aik.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=aikbank.rs&sz=128"
+    "iconSource": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/b7/00/8c/b7008c66-abd9-389d-b668-134fe3131daa/AppIcon-0-1x_U007epad-0-1-0-sRGB-85-220-0.png/512x512bb.jpg"
   },
   {
     "id": "rs-post",
@@ -470,7 +470,7 @@ window.MJ_BANKS = [
     "name": "Banka Poštanska štedionica",
     "aliases": "поштанска штедионица postanska stedionica",
     "icon": "icons/rs-post.png",
-    "iconSource": "https://pputarifa.nbs.rs/WebSite/Content/Image/Ppu/07004893.png"
+    "iconSource": "https://www.posted.co.rs/images/apple-touch-icon.png"
   },
   {
     "id": "rs-erste",
@@ -510,7 +510,7 @@ window.MJ_BANKS = [
     "name": "Halkbank",
     "aliases": "халкбанк",
     "icon": "icons/rs-halk.png",
-    "iconSource": "https://pputarifa.nbs.rs/WebSite/Content/Image/Ppu/07601093.png"
+    "iconSource": "https://www.halkbank.rs/images/logoHeader.png"
   },
   {
     "id": "rs-adriatic",
@@ -534,7 +534,7 @@ window.MJ_BANKS = [
     "name": "Mirabank",
     "aliases": "мирабанк",
     "icon": "icons/rs-mirabank.png",
-    "iconSource": "https://pputarifa.nbs.rs/WebSite/Content/Image/Ppu/21080608.png"
+    "iconSource": "https://www.mirabankserbia.com/sites/default/files/mirabank-favi.png"
   },
   {
     "id": "rs-three",
@@ -550,7 +550,7 @@ window.MJ_BANKS = [
     "name": "Srpska banka",
     "aliases": "српска банка",
     "icon": "icons/rs-srpska.png",
-    "iconSource": "https://www.google.com/s2/favicons?domain=srpskabanka.rs&sz=128"
+    "iconSource": "https://srpskabanka.rs/img/logo.png"
   },
   {
     "id": "rs-boc",
@@ -558,6 +558,6 @@ window.MJ_BANKS = [
     "name": "Bank of China Srbija",
     "aliases": "банка кине банк китая",
     "icon": "icons/rs-boc.png",
-    "iconSource": "https://pputarifa.nbs.rs/WebSite/Content/Image/Ppu/21251640.png"
+    "iconSource": "https://www.boc.cn/english/images/LOGO.png"
   }
 ];
