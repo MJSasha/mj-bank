@@ -290,8 +290,9 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
             EditField(name, "Название", if (submitted && name.isBlank()) "Введите название" else null,
                 Modifier.widthIn(max = 340.dp).fillMaxWidth(.88f)) { name = it.take(100) }
 
+            val largeFont = LocalConfiguration.current.fontScale >= 1.4f
             BoxWithConstraints(Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
-                val compact = maxWidth < 292.dp || LocalConfiguration.current.fontScale >= 1.4f
+                val compact = maxWidth < 292.dp || largeFont
                 val numericFields: @Composable (Modifier, Modifier) -> Unit = { amountModifier, rateModifier ->
                     DecimalField(amount, "Сумма", if (submitted && amountValue == null) "Введите сумму больше нуля" else null,
                         amountModifier, 2) { amount = it }
@@ -299,14 +300,16 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
                         rateModifier, 8) { rate = it }
                 }
                 if (compact) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    numericFields(Modifier.widthIn(max = 250.dp).fillMaxWidth(.91f),
-                        Modifier.widthIn(max = 250.dp).fillMaxWidth(.91f))
+                    val width = if (largeFont) 320.dp else 250.dp
+                    val field = Modifier.widthIn(max = width).fillMaxWidth(.91f)
+                    numericFields(field, field)
                 } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     numericFields(Modifier.widthIn(max = 214.dp).weight(1.15f, fill = false),
                         Modifier.widthIn(max = 190.dp).weight(1f, fill = false))
                 }
             }
-            Box(Modifier.widthIn(max = 252.dp).fillMaxWidth(.82f)) {
+            val currencyWidth = if (largeFont) 440.dp else 252.dp
+            Box(Modifier.widthIn(max = currencyWidth).fillMaxWidth(if (largeFont) 1f else .82f)) {
                 Panel { ChoiceRow("Валюта", currency.ifEmpty { "Выбрать" }, currencies.keys.toList()) { currency = it } }
             }
             SettingsGroup { DepositPeriodRow(opened, due, today) { first, last ->
