@@ -76,6 +76,25 @@ class FreedomImportTest {
     }
 
     @Test
+    fun pairsCloseForeignPurchasesByTheirSharedImpliedExchangeRate() {
+        val bankDay = LocalDate.parse("2026-12-13")
+        val first = FreedomPurchase("push1", "First Store", FreedomAmount(BigDecimal("3499"), "RSD"),
+            Instant.parse("2026-12-12T21:00:00Z").toEpochMilli(), bankDay.minusDays(1))
+        val second = first.copy(id = "push2", merchant = "Second Store", original = FreedomAmount(BigDecimal("3598"), "RSD"))
+        val smaller = FreedomStatementDebit("111", bankDay, BigDecimal("15637.26"), "KZT")
+        val larger = FreedomStatementDebit("112", bankDay, BigDecimal("16082.82"), "KZT")
+        val rates = mapOf("RSD" to 4.35, "KZT" to 1.0)
+
+        assertEquals(mapOf(first.id to smaller, second.id to larger),
+            freedomSuggestions(listOf(first, second), listOf(larger, smaller), rates))
+        assertEquals(emptyMap<String, FreedomStatementDebit>(),
+            freedomSuggestions(listOf(first, second.copy(original = first.original)), listOf(larger, smaller), rates))
+        val competing = first.copy(id = "push3", original = FreedomAmount(BigDecimal("32"), "USD"))
+        assertEquals(emptyMap<String, FreedomStatementDebit>(),
+            freedomSuggestions(listOf(first, second, competing), listOf(larger, smaller), rates + ("USD" to 490.0)))
+    }
+
+    @Test
     fun distinguishesExistingExpenseFromAmountOnlyAndOtherAccounts() {
         val localDay = LocalDate.parse("2026-12-12")
         val bankDay = localDay.plusDays(1)

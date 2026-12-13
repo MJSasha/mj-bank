@@ -151,13 +151,57 @@ internal fun freedomSuggestions(
     rows: List<FreedomStatementDebit>,
     rates: Map<String, Double>,
 ): Map<String, FreedomStatementDebit> {
-    val ranked = purchases.filter { it.attempt == null }.associate { it.id to rankedFreedomCandidates(it, rows, rates) }
+    val pending = purchases.filter { it.attempt == null }
+    val ranked = pending.associate { it.id to rankedFreedomCandidates(it, rows, rates) }
     val firstChoices = ranked.values.mapNotNull { it.firstOrNull()?.row?.id }.groupingBy { it }.eachCount()
-    return ranked.mapNotNull { (id, candidates) ->
+    val suggestions = ranked.mapNotNull { (id, candidates) ->
         val first = candidates.firstOrNull() ?: return@mapNotNull null
         val gap = candidates.getOrNull(1)?.let { it.score - first.score } ?: Double.POSITIVE_INFINITY
         if (first.close && gap >= 0.06 && firstChoices[first.row.id] == 1) id to first.row else null
     }.toMap()
+
+    val occupied = suggestions.values.mapTo(mutableSetOf()) { it.id }
+    val unresolved = pending.filterNot { it.id in suggestions }
+    val remaining = unresolved.associate { purchase ->
+        purchase.id to ranked.getValue(purchase.id).filter { it.close && it.row.id !in occupied }.map { it.row }
+    }
+    val claims = remaining.values.flatten().groupingBy { it.id }.eachCount()
+    val sharedCandidates = unresolved.groupBy { remaining.getValue(it.id).toSet() }
+    val jointSuggestions = buildMap {
+        for ((candidates, group) in sharedCandidates) {
+            if (candidates.size != 2 || group.size != 2) continue
+            val (first, second) = group
+            val day = first.bankDay()
+            val currency = first.original.currency
+            if (day != second.bankDay() || currency != second.original.currency) continue
+            val anonymousConversions = candidates.all { row ->
+                claims[row.id] == 2 && row.date == day && row.currency != currency &&
+                    row.originalAmount == null && row.merchant == null
+            }
+            val (a, b) = candidates.toList()
+            if (!anonymousConversions || a.currency != b.currency) continue
+
+            // Both debits should imply nearly the same exchange rate for this currency pair.
+            val direct = freedomRateSpread(first, a, second, b)
+            val swapped = freedomRateSpread(first, b, second, a)
+            if (minOf(direct, swapped) > 0.01 || abs(direct - swapped) < 0.02) continue
+            val (firstRow, secondRow) = if (direct < swapped) a to b else b to a
+            put(first.id, firstRow)
+            put(second.id, secondRow)
+        }
+    }
+    return suggestions + jointSuggestions
+}
+
+private fun freedomRateSpread(
+    first: FreedomPurchase,
+    firstRow: FreedomStatementDebit,
+    second: FreedomPurchase,
+    secondRow: FreedomStatementDebit,
+): Double {
+    val firstRate = firstRow.amount.toDouble() / first.original.value.toDouble()
+    val secondRate = secondRow.amount.toDouble() / second.original.value.toDouble()
+    return abs(ln(firstRate / secondRate))
 }
 
 internal fun normalizeMerchant(value: String) = value.lowercase().filter(Char::isLetterOrDigit)
