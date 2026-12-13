@@ -3,6 +3,7 @@ package dev.mjbank
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -30,8 +31,12 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 @Composable
-internal fun PageBody(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+internal fun PageBody(
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier.fillMaxWidth().verticalScroll(scrollState).padding(horizontal = 16.dp)
         .padding(top = 5.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 }
 

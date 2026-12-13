@@ -2,7 +2,7 @@ package dev.mjbank
 
 internal enum class FreedomCategorySource { History, Bank, Manual }
 
-internal data class FreedomCategoryChoice(val id: String?, val source: FreedomCategorySource)
+internal data class FreedomCategoryChoice(val id: String?, val source: FreedomCategorySource, val title: String? = null)
 
 internal class FreedomCategoryHistory(expenses: Collection<ExistingFreedomExpense>, private val titles: Map<String, String>) {
     private val byMerchant = expenses.groupBy { normalizeMerchant(it.merchant) }

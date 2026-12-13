@@ -8,7 +8,13 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.toggleable
@@ -203,8 +209,8 @@ internal fun FreedomScreen(
         FreedomCategoryHistory(accounts?.expenses?.values.orEmpty(), accounts?.expenseCategories.orEmpty())
     }
     fun categoryFor(purchase: FreedomPurchase): FreedomCategoryChoice =
-        purchase.attempt?.category ?: draft.categoryChoices[purchase.id]?.takeIf {
-            it.id == null || accounts?.expenseCategories?.containsKey(it.id) == true
+        purchase.attempt?.category ?: purchase.reviewCategory?.takeIf { choice ->
+            choice.id == null || accounts?.let { choice.id in it.expenseCategories } != false
         } ?: categoryHistory.suggest(purchase)
             ?: FreedomCategoryChoice(null, FreedomCategorySource.Manual)
 
@@ -303,234 +309,241 @@ internal fun FreedomScreen(
 
     Column(Modifier.fillMaxSize()) {
         Header()
-        key(tab) {
-            PageBody(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 620.dp)) {
-                Heading(stringResource(R.string.review_debits))
-                SettingsGroup {
-                    SettingsLink(
-                        Icons.Outlined.AccountBalanceWallet,
-                        stringResource(R.string.zenmoney),
-                        selectedAccount?.let { "${it.name} · ${it.currency}" } ?: stringResource(when {
-                            !hasToken -> R.string.zen_not_connected
-                            busy -> R.string.loading_accounts
-                            else -> R.string.check_connection
-                        }),
-                        enabled = !busy && !importing,
-                        action = openSettings,
-                    )
+        val tabScroll = key(tab) { rememberScrollState() }
+        PageBody(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 620.dp), tabScroll) {
+            Heading(stringResource(R.string.review_debits))
+            SettingsGroup {
+                SettingsLink(
+                    Icons.Outlined.AccountBalanceWallet,
+                    stringResource(R.string.zenmoney),
+                    selectedAccount?.let { "${it.name} · ${it.currency}" } ?: stringResource(when {
+                        !hasToken -> R.string.zen_not_connected
+                        busy -> R.string.loading_accounts
+                        else -> R.string.check_connection
+                    }),
+                    enabled = !busy && !importing,
+                    action = openSettings,
+                )
+            }
+            if (!hasAccess && selectedAccount != null) {
+                TextButton(openSettings, Modifier.heightIn(min = 48.dp), enabled = !busy && !importing) {
+                    Text(stringResource(R.string.enable_notification_capture))
                 }
-                if (!hasAccess && selectedAccount != null) {
-                    TextButton(openSettings, Modifier.heightIn(min = 48.dp), enabled = !busy && !importing) {
-                        Text(stringResource(R.string.enable_notification_capture))
-                    }
-                }
+            }
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    val actionPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                    if (tab == FreedomTab.Review) {
-                        val openFile = { picker.launch(arrayOf("application/pdf")) }
-                        val label = stringResource(if (importing) R.string.reading_statement else R.string.load_pdf)
-                        if (visiblePurchases.isEmpty() && unpaired.isEmpty()) {
-                            Button(openFile, Modifier.heightIn(min = 48.dp), enabled = !busy && !importing, contentPadding = actionPadding) {
-                                SyncActionLabel(Icons.Outlined.UploadFile, label)
-                            }
-                        } else {
-                            OutlinedButton(openFile, Modifier.heightIn(min = 48.dp), enabled = !busy && !importing, contentPadding = actionPadding) {
-                                SyncActionLabel(Icons.Outlined.UploadFile, label)
-                            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val actionPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                if (tab == FreedomTab.Review) {
+                    val openFile = { picker.launch(arrayOf("application/pdf")) }
+                    val label = stringResource(if (importing) R.string.reading_statement else R.string.load_pdf)
+                    if (visiblePurchases.isEmpty() && unpaired.isEmpty()) {
+                        Button(openFile, Modifier.heightIn(min = 48.dp), enabled = !busy && !importing, contentPadding = actionPadding) {
+                            SyncActionLabel(Icons.Outlined.UploadFile, label)
+                        }
+                    } else {
+                        OutlinedButton(openFile, Modifier.heightIn(min = 48.dp), enabled = !busy && !importing, contentPadding = actionPadding) {
+                            SyncActionLabel(Icons.Outlined.UploadFile, label)
                         }
                     }
-                    OutlinedButton({ periodOpen = true }, Modifier.heightIn(min = 48.dp), contentPadding = actionPadding) {
-                        SyncActionLabel(Icons.Outlined.CalendarMonth, period)
-                    }
                 }
-
-                PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 0.dp, containerColor = colors.background) {
-                    val titles = listOf(
-                        stringResource(R.string.review_count, visiblePurchases.size + unpaired.size),
-                        stringResource(R.string.sent_count, visibleSent.size),
-                        stringResource(R.string.removed_count, hiddenCount),
-                    )
-                    FreedomTab.entries.forEach { target ->
-                        Tab(selected = tab == target, onClick = { tab = target }, text = { Text(titles[target.ordinal]) },
-                            unselectedContentColor = colors.onSurfaceVariant)
-                    }
+                OutlinedButton({ periodOpen = true }, Modifier.heightIn(min = 48.dp), contentPadding = actionPadding) {
+                    SyncActionLabel(Icons.Outlined.CalendarMonth, period)
                 }
+            }
 
-                info?.let { SyncNotice(it) }
-                error?.let { SyncNotice(it, error = true) }
+            PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 0.dp, containerColor = colors.background) {
+                val titles = listOf(
+                    stringResource(R.string.review_count, visiblePurchases.size + unpaired.size),
+                    stringResource(R.string.sent_count, visibleSent.size),
+                    stringResource(R.string.removed_count, hiddenCount),
+                )
+                FreedomTab.entries.forEach { target ->
+                    Tab(selected = tab == target, onClick = { tab = target }, text = { Text(titles[target.ordinal]) },
+                        unselectedContentColor = colors.onSurfaceVariant)
+                }
+            }
 
-                when (tab) {
-                    FreedomTab.Review -> {
-                        if (visiblePurchases.isEmpty() && unpaired.isEmpty()) {
-                            val emptyTitle = if (visibleSent.isNotEmpty()) stringResource(R.string.review_complete) else stringResource(R.string.nothing_to_review)
-                            SyncEmptyState(emptyTitle, stringResource(R.string.choose_statement_or_period))
-                        }
-                        if (visiblePurchases.isNotEmpty()) {
-                            SectionTitle(stringResource(R.string.purchases))
-                            SettingsGroup {
-                                visiblePurchases.forEachIndexed { index, purchase ->
-                                    if (index > 0) SettingsLine()
-                                    val expanded = activePurchase == purchase.id
-                                    val paired = pairs[purchase.id]
-                                    val retry = purchase.attempt?.statementId?.let(reservedById::get)
-                                    val matchedRow = paired ?: retry
-                                    val matches = matchedRow?.let { duplicates(purchase, it) }.orEmpty()
-                                    val category = categoryFor(purchase)
-                                    val categoryName = category.id?.let { accounts?.expenseCategories?.get(it) }
-                                    val debit = matchedRow?.let { "${it.amount.formatted()} ${it.currency}" }
-                                    val original = "${purchase.original.value.formatted()} ${purchase.original.currency}"
-                                    SyncPurchaseRow(
-                                        purchase.merchant.ifBlank { stringResource(R.string.debit_without_notification) },
-                                        debit ?: original,
-                                        listOfNotNull(purchase.date.label(), when {
-                                            matches.isNotEmpty() -> stringResource(R.string.check_duplicate)
-                                            purchase.attempt != null -> stringResource(R.string.retry_send)
-                                            matchedRow == null -> stringResource(R.string.choose_debit)
-                                            purchase.merchant.isNotBlank() -> categoryName ?: stringResource(R.string.uncategorized)
-                                            else -> null
-                                        }).joinToString(" · "),
-                                        expanded = expanded) {
-                                        activePurchase = if (expanded) null else purchase.id
-                                        candidateLimit = 5
-                                    }
-                                    if (expanded) {
-                                        val candidates = remember(purchase, available, accounts) {
-                                            if (purchase.attempt == null) freedomCandidates(purchase, available, accounts?.rates.orEmpty())
-                                            else emptyList()
+            info?.let { SyncNotice(it) }
+            error?.let { SyncNotice(it, error = true) }
+
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = { ContentTransform(fadeIn(tween(180)), ExitTransition.None, sizeTransform = null) },
+                label = "Sync tab content",
+            ) { visibleTab ->
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when (visibleTab) {
+                        FreedomTab.Review -> {
+                            if (visiblePurchases.isEmpty() && unpaired.isEmpty()) {
+                                val emptyTitle = if (visibleSent.isNotEmpty()) stringResource(R.string.review_complete) else stringResource(R.string.nothing_to_review)
+                                SyncEmptyState(emptyTitle, stringResource(R.string.choose_statement_or_period))
+                            }
+                            if (visiblePurchases.isNotEmpty()) {
+                                SectionTitle(stringResource(R.string.purchases))
+                                SettingsGroup {
+                                    visiblePurchases.forEachIndexed { index, purchase ->
+                                        if (index > 0) SettingsLine()
+                                        val expanded = activePurchase == purchase.id
+                                        val paired = pairs[purchase.id]
+                                        val retry = purchase.attempt?.statementId?.let(reservedById::get)
+                                        val matchedRow = paired ?: retry
+                                        val matches = matchedRow?.let { duplicates(purchase, it) }.orEmpty()
+                                        val category = categoryFor(purchase)
+                                        val categoryName = category.id?.let { accounts?.expenseCategories?.get(it) ?: category.title }
+                                        val debit = matchedRow?.let { "${it.amount.formatted()} ${it.currency}" }
+                                        val original = "${purchase.original.value.formatted()} ${purchase.original.currency}"
+                                        SyncPurchaseRow(
+                                            purchase.merchant.ifBlank { stringResource(R.string.debit_without_notification) },
+                                            debit ?: original,
+                                            listOfNotNull(purchase.date.label(), when {
+                                                matches.isNotEmpty() -> stringResource(R.string.check_duplicate)
+                                                purchase.attempt != null -> stringResource(R.string.retry_send)
+                                                matchedRow == null -> stringResource(R.string.choose_debit)
+                                                purchase.merchant.isNotBlank() -> categoryName ?: stringResource(R.string.uncategorized)
+                                                else -> null
+                                            }).joinToString(" · "),
+                                            expanded = expanded) {
+                                            activePurchase = if (expanded) null else purchase.id
+                                            candidateLimit = 5
                                         }
-                                        val attempt = purchase.attempt
-                                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (category.id != null || purchase.merchant.isNotBlank()) {
-                                                if (debit != null && debit != original) Hint(stringResource(R.string.purchase_amount, original))
-                                                FreedomCategoryControl(category, accounts?.expenseCategories.orEmpty(),
-                                                    enabled = attempt == null && !busy) { selected ->
-                                                    draft.categoryChoices = draft.categoryChoices + (purchase.id to
-                                                        FreedomCategoryChoice(selected, FreedomCategorySource.Manual))
+                                        if (expanded) {
+                                            val candidates = remember(purchase, available, accounts) {
+                                                if (purchase.attempt == null) freedomCandidates(purchase, available, accounts?.rates.orEmpty())
+                                                else emptyList()
+                                            }
+                                            val attempt = purchase.attempt
+                                            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                if (category.id != null || purchase.merchant.isNotBlank()) {
+                                                    if (debit != null && debit != original) Hint(stringResource(R.string.purchase_amount, original))
+                                                    FreedomCategoryControl(category, accounts?.expenseCategories.orEmpty(),
+                                                        enabled = attempt == null && !busy) { selected ->
+                                                        inbox.setReviewCategory(purchase.id, selected,
+                                                            selected?.let { accounts?.expenseCategories?.get(it) })
+                                                    }
+                                                }
+                                                if (attempt != null) {
+                                                    Hint(stringResource(R.string.retry_debit, attempt.debit.formatted()))
+                                                } else if (candidates.isEmpty()) {
+                                                    Hint(if (statement.isEmpty()) stringResource(R.string.import_for_debit)
+                                                        else stringResource(R.string.no_matching_rows))
+                                                } else {
+                                                    SectionTitle(stringResource(R.string.statement_debit))
+                                                    val free = candidates.filter { it.id !in occupied || it.id == paired?.id }
+                                                    free.take(candidateLimit).forEach { row ->
+                                                        DebitChoice(row, row.id == paired?.id, true, !busy) {
+                                                            draft.choices = draft.choices + (purchase.id to row.id)
+                                                        }
+                                                    }
+                                                    if (free.isEmpty()) Hint(stringResource(R.string.rows_already_selected))
+                                                    if (candidateLimit < free.size) {
+                                                        TextButton({ candidateLimit += 10 }, Modifier.heightIn(min = 48.dp)) {
+                                                            Text(stringResource(R.string.more_rows))
+                                                        }
+                                                    }
+                                                }
+                                                if (matchedRow != null && matches.isNotEmpty()) {
+                                                    DuplicateActions(matches, !busy,
+                                                        keep = { hide(purchase.id, matchedRow.id) },
+                                                        send = { send(listOf(purchase to matchedRow), matches.mapTo(mutableSetOf()) { it.expense.id }) })
+                                                } else if (attempt != null) {
+                                                    Button({ send(listOf(purchase to null)) }, Modifier.heightIn(min = 48.dp),
+                                                        enabled = !busy && selectedAccount != null) {
+                                                        Text(stringResource(R.string.retry_send))
+                                                    }
+                                                }
+                                                if (attempt == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    if (paired != null) {
+                                                        TextButton({ draft.choices = draft.choices + (purchase.id to null) },
+                                                            Modifier.heightIn(min = 48.dp), enabled = !busy) { Text(stringResource(R.string.clear_selection)) }
+                                                    }
+                                                    TextButton({ hide(purchase.id) }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
+                                                        Text(stringResource(R.string.remove_purchase))
+                                                    }
                                                 }
                                             }
-                                            if (attempt != null) {
-                                                Hint(stringResource(R.string.retry_debit, attempt.debit.formatted()))
-                                            } else if (candidates.isEmpty()) {
-                                                Hint(if (statement.isEmpty()) stringResource(R.string.import_for_debit)
-                                                    else stringResource(R.string.no_matching_rows))
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (unpaired.isNotEmpty()) {
+                                SectionTitle(stringResource(R.string.unmatched_rows), unpaired.size.toString())
+                                Hint(stringResource(R.string.selected_without_category))
+                                SettingsGroup {
+                                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (selectableRows.isNotEmpty()) {
+                                            val allSelected = selectedRows.size == selectableRows.size
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                TextButton({
+                                                    draft.checkedRows = if (allSelected) emptySet() else selectableRows.mapTo(mutableSetOf()) { it.id }
+                                                }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
+                                                    Text(when {
+                                                        allSelected -> stringResource(R.string.clear_selection)
+                                                        selectedAccount == null -> stringResource(R.string.select_all)
+                                                        else -> stringResource(R.string.select_without_duplicates)
+                                                    })
+                                                }
+                                                if (selectedRows.isNotEmpty()) {
+                                                    TextButton({ hide(*selectedRows.map { it.id }.toTypedArray()) },
+                                                        Modifier.heightIn(min = 48.dp), enabled = !busy) {
+                                                        Text(stringResource(R.string.remove_selected))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        unpaired.take(unpairedLimit).forEach { row ->
+                                            val withoutPush = row.withoutPush()
+                                            val matches = duplicates(withoutPush, row)
+                                            if (matches.isEmpty()) {
+                                                DebitChoice(row, row.id in draft.checkedRows, false, !busy, remove = { hide(row.id) }) {
+                                                    draft.checkedRows = if (row.id in draft.checkedRows) draft.checkedRows - row.id else draft.checkedRows + row.id
+                                                }
                                             } else {
-                                                SectionTitle(stringResource(R.string.statement_debit))
-                                                val free = candidates.filter { it.id !in occupied || it.id == paired?.id }
-                                                free.take(candidateLimit).forEach { row ->
-                                                    DebitChoice(row, row.id == paired?.id, true, !busy) {
-                                                        draft.choices = draft.choices + (purchase.id to row.id)
-                                                    }
+                                                SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, row.debitLabel(), stringResource(R.string.check_duplicate),
+                                                    expanded = reviewDuplicateRow == row.id) {
+                                                    reviewDuplicateRow = if (reviewDuplicateRow == row.id) null else row.id
                                                 }
-                                                if (free.isEmpty()) Hint(stringResource(R.string.rows_already_selected))
-                                                if (candidateLimit < free.size) {
-                                                    TextButton({ candidateLimit += 10 }, Modifier.heightIn(min = 48.dp)) {
-                                                        Text(stringResource(R.string.more_rows))
-                                                    }
-                                                }
+                                                if (reviewDuplicateRow == row.id) DuplicateActions(matches, !busy,
+                                                    keep = { hide(row.id) },
+                                                    send = { send(listOf(withoutPush to row), matches.mapTo(mutableSetOf()) { it.expense.id }) })
                                             }
-                                            if (matchedRow != null && matches.isNotEmpty()) {
-                                                DuplicateActions(matches, !busy,
-                                                    keep = { hide(purchase.id, matchedRow.id) },
-                                                    send = { send(listOf(purchase to matchedRow), matches.mapTo(mutableSetOf()) { it.expense.id }) })
-                                            } else if (attempt != null) {
-                                                Button({ send(listOf(purchase to null)) }, Modifier.heightIn(min = 48.dp),
-                                                    enabled = !busy && selectedAccount != null) {
-                                                    Text(stringResource(R.string.retry_send))
-                                                }
-                                            }
-                                            if (attempt == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                if (paired != null) {
-                                                    TextButton({ draft.choices = draft.choices + (purchase.id to null) },
-                                                        Modifier.heightIn(min = 48.dp), enabled = !busy) { Text(stringResource(R.string.clear_selection)) }
-                                                }
-                                                TextButton({ hide(purchase.id) }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
-                                                    Text(stringResource(R.string.remove_purchase))
-                                                }
-                                            }
+                                        }
+                                        if (unpairedLimit < unpaired.size) {
+                                            TextButton({ unpairedLimit += 10 }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.more_rows)) }
                                         }
                                     }
                                 }
                             }
                         }
-
-                        if (unpaired.isNotEmpty()) {
-                            SectionTitle(stringResource(R.string.unmatched_rows), unpaired.size.toString())
-                            Hint(stringResource(R.string.selected_without_category))
-                            SettingsGroup {
-                                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (selectableRows.isNotEmpty()) {
-                                        val allSelected = selectedRows.size == selectableRows.size
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            TextButton({
-                                                draft.checkedRows = if (allSelected) emptySet() else selectableRows.mapTo(mutableSetOf()) { it.id }
-                                            }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
-                                                Text(when {
-                                                    allSelected -> stringResource(R.string.clear_selection)
-                                                    selectedAccount == null -> stringResource(R.string.select_all)
-                                                    else -> stringResource(R.string.select_without_duplicates)
-                                                })
-                                            }
-                                            if (selectedRows.isNotEmpty()) {
-                                                TextButton({ hide(*selectedRows.map { it.id }.toTypedArray()) },
-                                                    Modifier.heightIn(min = 48.dp), enabled = !busy) {
-                                                    Text(stringResource(R.string.remove_selected))
-                                                }
-                                            }
-                                        }
-                                    }
-                                    unpaired.take(unpairedLimit).forEach { row ->
-                                        val withoutPush = row.withoutPush()
-                                        val matches = duplicates(withoutPush, row)
-                                        if (matches.isEmpty()) {
-                                            DebitChoice(row, row.id in draft.checkedRows, false, !busy, remove = { hide(row.id) }) {
-                                                draft.checkedRows = if (row.id in draft.checkedRows) draft.checkedRows - row.id else draft.checkedRows + row.id
-                                            }
-                                        } else {
-                                            SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, row.debitLabel(), stringResource(R.string.check_duplicate),
-                                                expanded = reviewDuplicateRow == row.id) {
-                                                reviewDuplicateRow = if (reviewDuplicateRow == row.id) null else row.id
-                                            }
-                                            if (reviewDuplicateRow == row.id) DuplicateActions(matches, !busy,
-                                                keep = { hide(row.id) },
-                                                send = { send(listOf(withoutPush to row), matches.mapTo(mutableSetOf()) { it.expense.id }) })
-                                        }
-                                    }
-                                    if (unpairedLimit < unpaired.size) {
-                                        TextButton({ unpairedLimit += 10 }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.more_rows)) }
+                        FreedomTab.Sent -> {
+                            if (visibleSent.isEmpty()) SyncEmptyState(stringResource(R.string.nothing_sent))
+                            else SettingsGroup {
+                                visibleSent.forEachIndexed { index, row ->
+                                    if (index > 0) SettingsLine()
+                                    Column(Modifier.padding(16.dp)) {
+                                        SyncAmount("${row.amount.formatted()} ${row.currency}")
+                                        Hint("${row.date.label("d MMMM yyyy")} · ${stringResource(R.string.statement_reference, row.reference)}")
                                     }
                                 }
                             }
                         }
-                    }
-                    FreedomTab.Sent -> {
-                        if (visibleSent.isEmpty()) SyncEmptyState(stringResource(R.string.nothing_sent))
-                        else SettingsGroup {
-                            visibleSent.forEachIndexed { index, row ->
-                                if (index > 0) SettingsLine()
-                                Column(Modifier.padding(16.dp)) {
-                                    SyncAmount("${row.amount.formatted()} ${row.currency}")
-                                    Hint("${row.date.label("d MMMM yyyy")} · ${stringResource(R.string.statement_reference, row.reference)}")
-                                }
-                            }
-                        }
-                    }
-                    FreedomTab.Removed -> {
-                        if (hiddenCount == 0) SyncEmptyState(stringResource(R.string.nothing_removed))
-                        else SettingsGroup {
-                            val removed = hiddenPurchases.map { it.id to it.merchant.ifBlank { stringResource(R.string.debit_without_notification) } } +
-                                hiddenStatements.map { it.id to it.debitLabel() }
-                            removed.forEachIndexed { index, (id, label) ->
-                                if (index > 0) SettingsLine()
-                                SettingsLink(Icons.Outlined.History, label, stringResource(R.string.return_to_review)) {
-                                    if (!busy) {
-                                        inbox.restore(id)
-                                        hidden = inbox.hiddenIds()
+                        FreedomTab.Removed -> {
+                            if (hiddenCount == 0) SyncEmptyState(stringResource(R.string.nothing_removed))
+                            else SettingsGroup {
+                                val removed = hiddenPurchases.map { it.id to it.merchant.ifBlank { stringResource(R.string.debit_without_notification) } } +
+                                    hiddenStatements.map { it.id to it.debitLabel() }
+                                removed.forEachIndexed { index, (id, label) ->
+                                    if (index > 0) SettingsLine()
+                                    SettingsLink(Icons.Outlined.History, label, stringResource(R.string.return_to_review)) {
+                                        if (!busy) {
+                                            inbox.restore(id)
+                                            hidden = inbox.hiddenIds()
+                                        }
                                     }
                                 }
                             }
@@ -637,24 +650,22 @@ private fun SyncAmount(text: String, modifier: Modifier = Modifier, align: TextA
 @Composable
 private fun SyncPurchaseRow(title: String, amount: String, detail: String, expanded: Boolean, toggle: () -> Unit) {
     Surface(onClick = toggle, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).heightIn(min = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                    SyncAmount(amount, Modifier.weight(.62f), TextAlign.End)
-                }
-                Hint(detail)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).heightIn(min = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                SyncAmount(amount, Modifier.weight(.62f), TextAlign.End)
+                Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null,
+                    Modifier.size(20.dp), tint = colors.onSurfaceVariant)
             }
-            Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null,
-                Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+            Hint(detail)
         }
     }
 }
 
 internal class FreedomReviewDraft {
     var choices by mutableStateOf(emptyMap<String, String?>())
-    var categoryChoices by mutableStateOf(emptyMap<String, FreedomCategoryChoice>())
     var checkedRows by mutableStateOf(emptySet<String>())
 
     fun clearMatches() {
@@ -669,7 +680,7 @@ private enum class FreedomTab { Review, Sent, Removed }
 internal fun FreedomCategoryControl(choice: FreedomCategoryChoice, categories: Map<String, String>, enabled: Boolean,
     select: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val label = choice.id?.let(categories::get) ?: stringResource(R.string.uncategorized)
+    val label = choice.id?.let { categories[it] ?: choice.title } ?: stringResource(R.string.uncategorized)
     Box {
         Column {
             Hint(stringResource(R.string.zen_category))

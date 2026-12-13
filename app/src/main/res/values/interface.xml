@@ -184,14 +184,14 @@
     <string name="remove_purchase">"Убрать покупку"</string>
     <string name="remove_selected">"Убрать выбранные"</string>
     <string name="remove_statement_row">"Убрать строку выписки"</string>
-    <string name="removed_count">"Убрано %1$d"</string>
+    <string name="removed_count">"Убрано · %1$d"</string>
     <string name="replace_token">"Заменить токен"</string>
     <string name="reserve_row_failed">"Не удалось закрепить строку выписки. Открой её снова."</string>
     <string name="retry_debit">"Списание %1$s к повторной отправке."</string>
     <string name="retry_send">"Повторить отправку"</string>
     <string name="return_to_review">"Вернуть в сверку"</string>
     <string name="review_complete">"Всё сверено"</string>
-    <string name="review_count">"К сверке %1$d"</string>
+    <string name="review_count">"К сверке · %1$d"</string>
     <string name="review_debits">"Сверка списаний"</string>
     <string name="review_period">"Период сверки"</string>
     <string name="rows_already_selected">"Эти строки уже выбраны для других покупок."</string>
@@ -202,7 +202,7 @@
     <string name="select_all">"Выбрать все"</string>
     <string name="select_without_duplicates">"Выбрать все без дублей"</string>
     <string name="selected_without_category">"Выбранные строки будут записаны без категории."</string>
-    <string name="sent_count">"Отправлено %1$d"</string>
+    <string name="sent_count">"Отправлено · %1$d"</string>
     <string name="settings">"Настройки"</string>
     <string name="statement_count">"Строк в выписке: %1$d"</string>
     <string name="statement_debit">"Списание из выписки"</string>

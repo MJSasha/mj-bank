@@ -184,14 +184,14 @@
     <string name="remove_purchase">"Remove purchase"</string>
     <string name="remove_selected">"Remove selected"</string>
     <string name="remove_statement_row">"Remove statement row"</string>
-    <string name="removed_count">"Removed %1$d"</string>
+    <string name="removed_count">"Removed · %1$d"</string>
     <string name="replace_token">"Replace token"</string>
     <string name="reserve_row_failed">"Couldn't reserve this statement row. Open it again."</string>
     <string name="retry_debit">"Debit of %1$s ready to retry."</string>
     <string name="retry_send">"Retry sending"</string>
     <string name="return_to_review">"Return to review"</string>
     <string name="review_complete">"Review complete"</string>
-    <string name="review_count">"To review %1$d"</string>
+    <string name="review_count">"To review · %1$d"</string>
     <string name="review_debits">"Review debits"</string>
     <string name="review_period">"Review period"</string>
     <string name="rows_already_selected">"These rows are already selected for other purchases."</string>
@@ -202,7 +202,7 @@
     <string name="select_all">"Select all"</string>
     <string name="select_without_duplicates">"Select all except duplicates"</string>
     <string name="selected_without_category">"Selected rows will be saved without a category."</string>
-    <string name="sent_count">"Sent %1$d"</string>
+    <string name="sent_count">"Sent · %1$d"</string>
     <string name="settings">"Settings"</string>
     <string name="statement_count">"Statement rows: %1$d"</string>
     <string name="statement_debit">"Statement debit"</string>

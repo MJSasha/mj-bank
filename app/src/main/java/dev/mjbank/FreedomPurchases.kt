@@ -46,6 +46,7 @@ internal data class FreedomPurchase(
     val time: Long,
     val date: LocalDate,
     val attempt: FreedomAttempt? = null,
+    val reviewCategory: FreedomCategoryChoice? = null,
 )
 
 internal data class FreedomAttempt(
@@ -138,18 +139,29 @@ internal class FreedomInbox(private val context: Context) {
         val json = (raw as? String)?.let(::JSONObject) ?: return@mapNotNull null
         val attempt = json.optJSONObject("attempt")?.let {
             FreedomAttempt(it.getLong("after"), it.getString("account"), it.getString("debit").toBigDecimal(),
-                it.getString("statement"), if (it.has("tag")) {
-                    FreedomCategoryChoice(it.takeUnless { saved -> saved.isNull("tag") }?.getString("tag"),
-                        FreedomCategorySource.Manual)
-                } else null)
+                it.getString("statement"), it.manualCategory("tag", "tagTitle"))
         }
         FreedomPurchase(
             id, json.getString("merchant"),
             FreedomAmount(json.getString("amount").toBigDecimal(), json.getString("currency"),
                 json.optString("category").takeIf { it.isNotBlank() }),
             json.getLong("time"), LocalDate.parse(json.getString("date")), attempt,
+            json.manualCategory("reviewTag", "reviewTagTitle"),
         )
     }.sortedByDescending { it.time }
+
+    fun setReviewCategory(id: String, categoryId: String?, title: String?) = synchronized(freedomInboxLock) {
+        val saved = try {
+            prefs.getString(id, null)
+        } catch (_: ClassCastException) {
+            return@synchronized
+        } ?: return@synchronized
+        val purchase = JSONObject(saved)
+        if (purchase.has("attempt")) return@synchronized
+        purchase.put("reviewTag", categoryId ?: JSONObject.NULL)
+        purchase.put("reviewTagTitle", title)
+        prefs.edit { putString(id, purchase.toString()) }
+    }
 
     fun capture(purchase: FreedomPurchase, today: LocalDate = LocalDate.now()) = synchronized(freedomInboxLock) {
         if (prefs.contains(purchase.id)) return@synchronized
@@ -175,7 +187,7 @@ internal class FreedomInbox(private val context: Context) {
             .put("account", attempt.account)
             .put("debit", attempt.debit.toPlainString())
             .put("statement", attempt.statementId)
-        attempt.category?.let { savedAttempt.put("tag", it.id ?: JSONObject.NULL) }
+        attempt.category?.let { savedAttempt.put("tag", it.id ?: JSONObject.NULL).put("tagTitle", it.title) }
         json.put("attempt", savedAttempt)
         prefs.edit().putString(purchase.id, json.toString())
             .putBoolean("used:${attempt.statementId}", true).commit()
@@ -218,6 +230,12 @@ internal class FreedomInbox(private val context: Context) {
             json.optString("merchant").takeIf { it.isNotEmpty() }, json.optString("originalAmount").toBigDecimalOrNull(),
             json.optString("originalCurrency").takeIf { it.isNotEmpty() })
     }.sortedWith(compareByDescending<FreedomStatementDebit> { it.date }.thenBy { it.reference })
+}
+
+private fun JSONObject.manualCategory(key: String, titleKey: String): FreedomCategoryChoice? {
+    if (!has(key)) return null
+    return FreedomCategoryChoice(if (isNull(key)) null else getString(key), FreedomCategorySource.Manual,
+        optString(titleKey).takeIf { it.isNotBlank() })
 }
 
 class FreedomNotificationListener : NotificationListenerService() {
