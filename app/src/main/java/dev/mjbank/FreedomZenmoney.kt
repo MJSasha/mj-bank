@@ -70,7 +70,7 @@ internal data class ZenAccounts(
     val expenses: Map<String, ExistingFreedomExpense>,
     val merchants: Map<String, String>,
 )
-internal class FreedomSyncError(message: String) : IOException(message)
+internal class FreedomSyncError(val messageResource: Int, vararg val messageArgs: Any) : IOException()
 
 private val zenHttp = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
 private val jsonType = "application/json; charset=utf-8".toMediaType()
@@ -141,7 +141,7 @@ internal class FreedomZenmoney(private val token: String) {
         val transaction = freedomTransaction(purchase, attempt.debit, account, originalInstrument, now, tag)
         val result = diff(after, transaction)
         if (!result.containsTransaction(purchase.id)) {
-            throw FreedomSyncError("Дзен-мани не подтвердил запись. Повтори отправку.")
+            throw FreedomSyncError(R.string.zen_save_unconfirmed)
         }
         return result.getLong("serverTimestamp")
     }
@@ -157,9 +157,9 @@ internal class FreedomZenmoney(private val token: String) {
             .build()
         return zenHttp.newCall(request).execute().use { response ->
             when (response.code) {
-                401, 403 -> throw FreedomSyncError("Дзен-мани отклонил токен. Подключи новый токен.")
+                401, 403 -> throw FreedomSyncError(R.string.zen_token_rejected)
             }
-            if (!response.isSuccessful) throw FreedomSyncError("Дзен-мани вернул ошибку ${response.code}. Повтори попытку.")
+            if (!response.isSuccessful) throw FreedomSyncError(R.string.zen_http_error, response.code)
             JSONObject(response.body?.string() ?: throw IOException())
         }
     }

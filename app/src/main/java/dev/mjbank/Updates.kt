@@ -39,19 +39,25 @@ fun parseUpdate(raw:String,packageName:String,tag:String):AppUpdate {
     require(code in 1..Int.MAX_VALUE.toLong()&&name == tag.drop(1)&&size in 1..MAX_APK&&sha.matches(Regex("[0-9a-f]{64}")))
     return AppUpdate(code,name,packageName,apk,sha,size,release,raw)
 }
+private class UpdateValidationError(val messageResource: Int) : IllegalArgumentException()
+
+private fun validateUpdate(valid: Boolean, messageResource: Int) {
+    if (!valid) throw UpdateValidationError(messageResource)
+}
+
 fun verifyUpdateBytes(file:File,update:AppUpdate) {
-    require(file.length()==update.size) {"Неполный файл обновления"}
+    validateUpdate(file.length()==update.size, R.string.incomplete_update_file)
     val digest=MessageDigest.getInstance("SHA-256")
     file.inputStream().use {input->val buffer=ByteArray(32768);while(true) {val n=input.read(buffer);if(n<0) break;digest.update(buffer,0,n)}}
     val actual=digest.digest().joinToString("") {"%02x".format(it)}
-    require(MessageDigest.isEqual(actual.toByteArray(),update.sha256.toByteArray())) {"Контрольная сумма APK не совпала"}
+    validateUpdate(MessageDigest.isEqual(actual.toByteArray(),update.sha256.toByteArray()), R.string.apk_checksum_mismatch)
 }
 
 /** Independent client: never uses Jackett/TorrServer credentials, cookies or their HTTP policy. */
 class GitHubUpdates(client:OkHttpClient=OkHttpClient()) {
     private val http=client.newBuilder().followRedirects(false).followSslRedirects(false).connectTimeout(10,TimeUnit.SECONDS).readTimeout(30,TimeUnit.SECONDS).callTimeout(0,TimeUnit.SECONDS).build()
     private fun safeUrl(raw:String):HttpUrl=raw.toHttpUrl().also {
-        require(it.scheme=="https"&&it.port==443&&it.username.isEmpty()&&it.password.isEmpty()&&it.fragment==null&&it.host in setOf("github.com","release-assets.githubusercontent.com","objects.githubusercontent.com")) {"Небезопасный адрес обновления"}
+        validateUpdate(it.scheme=="https"&&it.port==443&&it.username.isEmpty()&&it.password.isEmpty()&&it.fragment==null&&it.host in setOf("github.com","release-assets.githubusercontent.com","objects.githubusercontent.com"), R.string.unsafe_update_url)
     }
     private suspend fun fetch(raw:String,limit:Long,file:File?=null,progress:(Long)->Unit={}):ByteArray {
         var url=safeUrl(raw)
@@ -60,18 +66,18 @@ class GitHubUpdates(client:OkHttpClient=OkHttpClient()) {
                 val call=http.newCall(Request.Builder().url(url).header("User-Agent","MJBank-Updater/1").header("Accept","application/vnd.github+json, application/octet-stream").build())
                 c.invokeOnCancellation {call.cancel()}
                 call.enqueue(object:Callback {
-                    override fun onFailure(call:Call,e:IOException) {if(c.isActive) c.resumeWithException(IOException("Не удалось загрузить обновление. Проверьте интернет и повторите"))}
+                    override fun onFailure(call:Call,e:IOException) {if(c.isActive) c.resumeWithException(e)}
                     override fun onResponse(call:Call,response:Response) {
                         try {response.use {r->
                             if(r.code in 300..399) {
-                                val location=r.header("Location") ?: error("Пустой redirect")
-                                val next=r.request.url.resolve(location) ?: error("Некорректный redirect")
+                                val location=r.header("Location") ?: throw UpdateValidationError(R.string.update_missing_redirect)
+                                val next=r.request.url.resolve(location) ?: throw UpdateValidationError(R.string.update_invalid_redirect)
                                 safeUrl(next.toString())
                                 if(c.isActive) c.resume(next.toString() to ByteArray(0));return
                             }
                             if(!r.isSuccessful) throw HttpFailure(r.code)
-                            val body=r.body ?: error("Пустой ответ обновления")
-                            require(body.contentLength()<=limit) {"Обновление превышает лимит"}
+                            val body=r.body ?: throw UpdateValidationError(R.string.update_empty_response)
+                            validateUpdate(body.contentLength()<=limit, R.string.update_too_large)
                             val bytes=if(file==null) java.io.ByteArrayOutputStream() else null
                             (file?.outputStream() ?: bytes!!).use {out->body.byteStream().use {input->
                                 val buffer=ByteArray(32768);var total=0L
@@ -85,7 +91,7 @@ class GitHubUpdates(client:OkHttpClient=OkHttpClient()) {
             if(result.first==null) return result.second
             url=safeUrl(result.first!!)
         }
-        error("Слишком много перенаправлений")
+        throw UpdateValidationError(R.string.update_too_many_redirects)
     }
     suspend fun latest(packageName:String):AppUpdate?=withTimeout(60_000) {
         val raw = try {
@@ -108,16 +114,16 @@ fun verifyUpdatePackage(context:Context,file:File,update:AppUpdate) {
     val pm=context.packageManager
     val flags=if(Build.VERSION.SDK_INT>=28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
     val installed=pm.getPackageInfo(context.packageName,flags)
-    val candidate=pm.getPackageArchiveInfo(file.absolutePath,flags) ?: error("Не удалось прочитать APK")
+    val candidate=pm.getPackageArchiveInfo(file.absolutePath,flags) ?: throw UpdateValidationError(R.string.apk_unreadable)
     fun version(p:android.content.pm.PackageInfo)=if(Build.VERSION.SDK_INT>=28) p.longVersionCode else p.versionCode.toLong()
     fun signatures(p:android.content.pm.PackageInfo):Set<String> {
         val certs=if(Build.VERSION.SDK_INT>=28) p.signingInfo?.apkContentsSigners else p.signatures
         return certs.orEmpty().map {MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") {b->"%02x".format(b)}}.toSet()
     }
-    require(candidate.packageName==context.packageName&&candidate.packageName==update.packageName) {"APK предназначен для другого приложения"}
-    require(version(candidate)==update.versionCode&&version(candidate)>version(installed)&&candidate.versionName==update.versionName&&newerRelease(update.versionName, installed.versionName.orEmpty())) {"Версия APK не соответствует обновлению"}
+    validateUpdate(candidate.packageName==context.packageName&&candidate.packageName==update.packageName, R.string.apk_wrong_app)
+    validateUpdate(version(candidate)==update.versionCode&&version(candidate)>version(installed)&&candidate.versionName==update.versionName&&newerRelease(update.versionName, installed.versionName.orEmpty()), R.string.apk_version_mismatch)
     val certs=signatures(installed)
-    require(certs.isNotEmpty()&&certs==signatures(candidate)) {"Подпись APK отличается от установленного приложения"}
+    validateUpdate(certs.isNotEmpty()&&certs==signatures(candidate), R.string.apk_signature_mismatch)
 }
 internal const val UPDATE_PREFS = "updates"
 internal val updateWork = Mutex()
@@ -148,7 +154,7 @@ internal suspend fun downloadUpdate(
         source.download(update, part, progress)
         verifyUpdatePackage(context, part, update)
         ensureActive()
-        check(part.renameTo(apk)) { "Не удалось сохранить APK" }
+        validateUpdate(part.renameTo(apk), R.string.apk_save_failed)
         directory.listFiles { file -> file != apk && file.name.startsWith("update") && file.extension == "apk" }
             ?.forEach { it.delete() }
         apk
@@ -209,19 +215,19 @@ class UpdateManager(private val context:Context,private val scope:CoroutineScope
                 val file = found?.let { cachedUpdateFile(context, it) }
                 mutable.update {it.copy(checking=false,available=found,ready=file,
                     promptInstall=file != null && file == it.ready && it.promptInstall,
-                    message=if(found==null) "Обновлений нет" else "Проверка завершена")}
+                    message=if(found==null) context.getString(R.string.no_updates) else context.getString(R.string.update_check_complete))}
             }
         } catch(e:TimeoutCancellationException) {
-            mutable.update {it.copy(checking=false,message="Проверка обновления заняла слишком много времени. Проверьте интернет и повторите")}
+            mutable.update {it.copy(checking=false,message=context.getString(R.string.update_check_timeout))}
         }
         catch(e:CancellationException) {mutable.update {it.copy(checking=false)};throw e}
         catch(e:Exception) {
-            mutable.update {it.copy(checking=false,message=if(e is HttpFailure) "Не удалось проверить обновление: HTTP ${e.status}. Откройте GitHub Releases или повторите позже" else "Не удалось проверить обновление. Проверьте интернет или откройте GitHub Releases")}
+            mutable.update {it.copy(checking=false,message=if(e is HttpFailure) context.getString(R.string.update_check_http_failed, e.status) else context.getString(R.string.update_check_failed))}
         }}
     }
     fun cancel() {
         job?.cancel()
-        mutable.update { it.copy(message = "Загрузка отменена") }
+        mutable.update { it.copy(message = context.getString(R.string.download_cancelled)) }
     }
     fun download() {
         val requested=state.value.available ?: return
@@ -238,12 +244,16 @@ class UpdateManager(private val context:Context,private val scope:CoroutineScope
                     prefs.edit().putString("manifest",update.manifest).apply()
                     update to file
                 }
-                mutable.update {it.copy(downloading=false,available=update,ready=apk,promptInstall=true,message="APK проверен. Подтвердите установку в Android")}
+                mutable.update {it.copy(downloading=false,available=update,ready=apk,promptInstall=true,message=context.getString(R.string.apk_verified))}
             } catch(e:TimeoutCancellationException) {
-                mutable.update {it.copy(message="Загрузка заняла слишком много времени. Повторите позже")}
+                mutable.update {it.copy(message=context.getString(R.string.download_timeout))}
             } catch(e:CancellationException) {throw e}
             catch(e:Exception) {
-                mutable.update {it.copy(downloading=false,message=if(e is IllegalArgumentException||e is IllegalStateException) e.message?.take(150) ?: "APK не прошёл проверку" else "Загрузка не удалась. Повторите позже")}
+                mutable.update {it.copy(downloading=false,message=context.getString(when (e) {
+                    is UpdateValidationError -> e.messageResource
+                    is IllegalArgumentException, is IllegalStateException -> R.string.apk_verification_failed
+                    else -> R.string.download_failed
+                }))}
             }
             finally {mutable.update {it.copy(downloading=false)}}
         }

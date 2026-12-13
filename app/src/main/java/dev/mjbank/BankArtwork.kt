@@ -7,11 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,6 +25,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -100,9 +105,9 @@ private fun BankBadge(bank: Bank, artwork: BankArtwork, size: Int, tile: Color) 
 
 @Composable
 internal fun MaturityCarousel(deposits: List<Deposit>, today: LocalDate, open: (Deposit) -> Unit) {
-    val ordered = remember(deposits, today) { deposits.sortedBy { it.terms.due < today } }
+    val ordered = remember(deposits, today) { deposits.sortedBy { it.terms.due < today }.take(3) }
     val pager = rememberPagerState { ordered.size }
-    SectionTitle("Сроки вкладов", if (ordered.size > 1) "${minOf(pager.currentPage + 1, ordered.size)} из ${ordered.size}" else null)
+    SectionTitle(stringResource(R.string.maturity_title))
     HorizontalPager(
         state = pager,
         modifier = Modifier.fillMaxWidth().testTag("maturity-carousel"),
@@ -137,6 +142,23 @@ internal fun MaturityCarousel(deposits: List<Deposit>, today: LocalDate, open: (
                         style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                     Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
                 }
+            }
+        }
+    }
+    if (ordered.size > 1) {
+        val currentPage = pager.currentPage.coerceAtMost(ordered.lastIndex)
+        val pageLabel = stringResource(R.string.carousel_pages)
+        val position = stringResource(R.string.carousel_position, currentPage + 1, ordered.size)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp).testTag("maturity-carousel-indicator").semantics {
+                contentDescription = pageLabel
+                stateDescription = position
+            },
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        ) {
+            repeat(ordered.size) { index ->
+                val color = if (index == currentPage) colors.primary else colors.outline
+                Box(Modifier.size(6.dp).background(color, CircleShape))
             }
         }
     }

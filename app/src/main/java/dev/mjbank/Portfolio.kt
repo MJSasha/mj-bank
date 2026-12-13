@@ -17,14 +17,34 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 
-internal val russian = Locale.forLanguageTag("ru")
-internal val countries = linkedMapOf("RU" to "Россия", "KZ" to "Казахстан", "RS" to "Сербия")
+private val russian = Locale.forLanguageTag("ru")
+internal val displayLocale: Locale
+    get() = Locale.getDefault().takeIf { it.language == "en" } ?: russian
+internal val countries = linkedMapOf("RU" to R.string.country_ru, "KZ" to R.string.country_kz, "RS" to R.string.country_rs)
 internal val currencies = linkedMapOf("RUB" to "₽", "KZT" to "₸", "RSD" to "RSD", "EUR" to "€", "USD" to "$")
-internal val reminderLabels = linkedMapOf(7 to "За неделю", 3 to "За 3 дня", 1 to "За день", 0 to "В день окончания")
-internal val payouts = listOf("В конце срока", "Ежемесячно", "С капитализацией", "По договору")
+internal val reminderLabels = linkedMapOf(7 to R.string.reminder_week_before, 3 to R.string.reminder_three_days_before, 1 to R.string.reminder_day_before, 0 to R.string.reminder_maturity_day)
+// Payout values are persisted with their original labels.
+internal val payoutLabels = linkedMapOf(
+    "В конце срока" to R.string.payout_at_maturity,
+    "Ежемесячно" to R.string.payout_monthly,
+    "С капитализацией" to R.string.payout_compounded,
+    "По договору" to R.string.payout_as_agreed,
+)
+internal val payouts = payoutLabels.keys.toList()
 
-internal fun LocalDate.label(pattern: String = "d MMMM") = format(DateTimeFormatter.ofPattern(pattern, russian))
-internal fun BigDecimal.formatted() = NumberFormat.getNumberInstance(russian).apply {
+internal fun LocalDate.label(pattern: String = "d MMMM"): String {
+    val locale = displayLocale
+    val localizedPattern = if (locale.language == "en") when (pattern) {
+        "d MMM" -> "MMM d"
+        "d MMMM" -> "MMMM d"
+        "d MMM yyyy" -> "MMM d, yyyy"
+        "d MMMM yyyy" -> "MMMM d, yyyy"
+        "dd.MM.yyyy" -> "MM/dd/yyyy"
+        else -> pattern
+    } else pattern
+    return format(DateTimeFormatter.ofPattern(localizedPattern, locale))
+}
+internal fun BigDecimal.formatted() = NumberFormat.getNumberInstance(displayLocale).apply {
     maximumFractionDigits = 8
 }.format(this).replace('\u00a0', '\u202f')
 internal fun decimalInput(text: String, decimals: Int): String? {
@@ -41,7 +61,10 @@ internal fun matchesQuery(query: String, vararg text: String): Boolean {
 }
 
 internal data class Bank(val id: String, val country: String, val name: String, val aliases: String = "", val icon: String = "") {
-    fun matches(query: String) = matchesQuery(query, name, aliases, countries[country].orEmpty(), country)
+    fun matches(query: String): Boolean {
+        val region = Locale.forLanguageTag("und-$country")
+        return matchesQuery(query, name, aliases, region.getDisplayCountry(russian), region.getDisplayCountry(Locale.ENGLISH), country)
+    }
 }
 
 internal fun loadBanks(context: Context): List<Bank> =
@@ -73,10 +96,10 @@ internal data class ReminderSettings(
     val days: List<Int> = listOf(3, 1),
     val time: LocalTime = LocalTime.of(9, 0),
 ) {
-    fun summary() = when {
-        !enabled -> "Уведомления выключены"
-        days.isEmpty() -> "Сроки напоминаний не выбраны"
-        else -> days.sortedDescending().joinToString(" · ") { reminderLabels.getValue(it) }
+    fun summary(context: Context): String = when {
+        !enabled -> context.getString(R.string.reminders_off)
+        days.isEmpty() -> context.getString(R.string.reminder_days_missing)
+        else -> days.sortedDescending().joinToString(" · ") { context.getString(reminderLabels.getValue(it)) }
     }
     fun json() = JSONObject().put("enabled", enabled).put("days", JSONArray(days)).put("time", time)
     companion object {

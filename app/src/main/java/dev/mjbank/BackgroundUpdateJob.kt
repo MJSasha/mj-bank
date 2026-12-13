@@ -95,15 +95,15 @@ class BackgroundUpdateJob : JobService() {
         if (!manager.areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Обновления MJ Bank", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.update_channel), NotificationManager.IMPORTANCE_DEFAULT))
         if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return false
         launch.setAction(OPEN_UPDATES).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val destination = PendingIntent.getActivity(this, ID, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         manager.notify(ID, Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("Обновление MJ Bank готово")
-            .setContentText("Версия ${update.versionName} загружена. Нажмите для установки")
+            .setContentTitle(getString(R.string.update_ready))
+            .setContentText(getString(R.string.update_ready_details, update.versionName))
             .setContentIntent(destination)
             .setAutoCancel(true)
             .build())

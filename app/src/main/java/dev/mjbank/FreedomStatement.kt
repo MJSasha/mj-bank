@@ -53,12 +53,12 @@ internal fun readFreedomStatement(context: Context, uri: Uri): List<FreedomState
     val text = LimitedStatementStream(source).use { input ->
         val scratch = MemoryUsageSetting.setupTempFileOnly(128L * 1024 * 1024).setTempDir(context.cacheDir)
         PDDocument.load(input, scratch).use { pdf ->
-            if (pdf.numberOfPages !in 1..100) throw FreedomSyncError("Выбери выписку Freedom до 100 страниц.")
+            if (pdf.numberOfPages !in 1..100) throw FreedomSyncError(R.string.statement_page_limit)
             PDFTextStripper().apply { sortByPosition = true }.getText(pdf)
         }
     }
     return parseFreedomStatement(text).ifEmpty {
-        throw FreedomSyncError("В PDF не найдены конвертации или карточные списания Freedom Banker.")
+        throw FreedomSyncError(R.string.statement_no_supported_rows)
     }
 }
 
@@ -66,12 +66,12 @@ private class LimitedStatementStream(source: java.io.InputStream) : FilterInputS
     private var remaining = 20 * 1024 * 1024
 
     override fun read(): Int {
-        if (remaining <= 0) throw FreedomSyncError("Выбери PDF Freedom размером до 20 МБ.")
+        if (remaining <= 0) throw FreedomSyncError(R.string.statement_size_limit)
         return super.read().also { if (it != -1) remaining-- }
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        if (remaining <= 0) throw FreedomSyncError("Выбери PDF Freedom размером до 20 МБ.")
+        if (remaining <= 0) throw FreedomSyncError(R.string.statement_size_limit)
         return super.read(buffer, offset, minOf(length, remaining)).also { if (it > 0) remaining -= it }
     }
 }

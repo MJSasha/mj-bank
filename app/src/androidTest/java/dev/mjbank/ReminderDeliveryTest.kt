@@ -41,7 +41,7 @@ class ReminderDeliveryTest {
             app.runOnIdle { ReminderDelivery.deliver(context, null, null) }
             val notification = notifications.activeNotifications.single { it.tag == id }.notification
             assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
-            assertEquals("Предстоит закрытие вклада", notification.publicVersion.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals(context.getString(R.string.upcoming_deposit_closure), notification.publicVersion.extras.getString(Notification.EXTRA_TITLE))
             assertNull(notification.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT))
             notification.contentIntent.send()
             app.waitUntil(5_000) { app.onAllNodesWithText(deposit.name).fetchSemanticsNodes().isNotEmpty() }

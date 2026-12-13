@@ -12,6 +12,9 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -36,22 +39,20 @@ internal fun PageBody(modifier: Modifier = Modifier, content: @Composable Column
         .padding(top = 5.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 }
 
+@Composable
 internal fun dueLabel(due: LocalDate, today: LocalDate): String {
     val days = ChronoUnit.DAYS.between(today, due)
     return when {
-        days < 0 -> "Срок прошёл"
-        days == 0L -> "Заканчивается сегодня"
-        days == 1L -> "Завтра"
-        else -> "Через $days ${dayWord(days)}"
+        days < 0 -> stringResource(R.string.maturity_passed)
+        days == 0L -> stringResource(R.string.matures_today)
+        days == 1L -> stringResource(R.string.tomorrow)
+        else -> pluralStringResource(R.plurals.days_until_maturity, days.toInt(), days)
     }
 }
 
-private fun dayWord(days: Long) = when {
-    days % 100 in 11L..14L -> "дней"
-    days % 10 == 1L -> "день"
-    days % 10 in 2L..4L -> "дня"
-    else -> "дней"
-}
+@Composable
+private fun payoutLabel(value: String): String =
+    payoutLabels[value]?.let { stringResource(it) } ?: value
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -71,24 +72,24 @@ internal fun PortfolioScreen(portfolio: Portfolio, today: LocalDate, add: () -> 
                         contentColor = colors.onPrimaryContainer,
                     ),
                 ) {
-                    Icon(Icons.Outlined.Add, "Добавить вклад")
+                    Icon(Icons.Outlined.Add, stringResource(R.string.add_deposit))
                 }
             }
         }
         PageBody {
-            Heading("Мои вклады")
+            Heading(stringResource(R.string.my_deposits))
             if (active.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 42.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Outlined.AccountBalanceWallet, null, Modifier.size(38.dp), tint = colors.primary)
-                    Text("Добавьте первый вклад", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Укажите банк и дату окончания, чтобы получить напоминание.", textAlign = TextAlign.Center,
+                    Text(stringResource(R.string.first_deposit), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.first_deposit_hint), textAlign = TextAlign.Center,
                         color = colors.onSurfaceVariant)
-                    Button(add, shape = MaterialTheme.shapes.small) { Text("Добавить вклад") }
+                    Button(add, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.add_deposit)) }
                 }
             } else {
                 MaturityCarousel(active, today, open)
-                SectionTitle("На вкладах")
+                SectionTitle(stringResource(R.string.deposit_balances))
                 val totals = currencyTotals(active).toList().sortedBy { currencies.keys.indexOf(it.first) }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -112,13 +113,13 @@ internal fun PortfolioScreen(portfolio: Portfolio, today: LocalDate, add: () -> 
                         }
                     }
                 }
-                SectionTitle("Активные вклады", active.size.toString())
+                SectionTitle(stringResource(R.string.active_deposits), active.size.toString())
                 Panel { active.forEachIndexed { index, deposit ->
                     if (index > 0) Rule()
                     DepositRow(deposit, today) { open(deposit) }
                 } }
             }
-            if (closed > 0) NativeCard(archive) { InfoRow("Архив", "$closed") }
+            if (closed > 0) NativeCard(archive) { InfoRow(stringResource(R.string.archive), "$closed") }
         }
     }
 }
@@ -137,9 +138,9 @@ internal fun DepositRow(deposit: Deposit, today: LocalDate, onClick: () -> Unit)
             Column(Modifier.weight(.96f), horizontalAlignment = Alignment.End) {
                 Text(terms.money, textAlign = TextAlign.End, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                 val end = when {
-                    deposit.closed != null -> "Закрыт ${deposit.closed.label("d MMM")}"
+                    deposit.closed != null -> stringResource(R.string.closed_on, deposit.closed.label("d MMM"))
                     terms.due <= today -> dueLabel(terms.due, today)
-                    else -> "до ${terms.due.label("d MMM")} · ${terms.rate.formatted()} %"
+                    else -> stringResource(R.string.due_and_rate, terms.due.label("d MMM"), terms.rate.formatted())
                 }
                 Text(end, textAlign = TextAlign.End, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
@@ -154,8 +155,8 @@ internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit,
     val days = ChronoUnit.DAYS.between(terms.opened, terms.due)
     val elapsed = ChronoUnit.DAYS.between(terms.opened, deposit.closed ?: today).coerceIn(0, days)
     Column {
-        Header(back, "Вклад") {
-            if (deposit.closed == null) IconButton(edit) { Icon(Icons.Outlined.Edit, "Редактировать") }
+        Header(back, stringResource(R.string.deposit)) {
+            if (deposit.closed == null) IconButton(edit) { Icon(Icons.Outlined.Edit, stringResource(R.string.edit)) }
         }
         PageBody {
             BankLine(deposit.bank)
@@ -163,7 +164,7 @@ internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit,
             Text(terms.money, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Panel {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (deposit.closed == null) "До ${terms.due.label("d MMMM yyyy")}" else "Закрыт ${deposit.closed.label("d MMMM yyyy")}",
+                    Text(if (deposit.closed == null) stringResource(R.string.due_on, terms.due.label("d MMMM yyyy")) else stringResource(R.string.closed_on, deposit.closed.label("d MMMM yyyy")),
                         fontWeight = FontWeight.Bold)
                     LinearProgressIndicator(progress = { elapsed.toFloat() / days }, Modifier.fillMaxWidth(),
                         trackColor = colors.surfaceVariant, gapSize = 0.dp, drawStopIndicator = {})
@@ -173,30 +174,30 @@ internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit,
                     }
                 }
             }
-            SectionTitle("Условия")
+            SectionTitle(stringResource(R.string.terms))
             Panel {
-                InfoRow("Годовая ставка", "${terms.rate.formatted()} %"); Rule()
-                InfoRow("Срок", "$days ${dayWord(days)}"); Rule()
-                InfoRow("Выплата процентов", terms.payout); Rule()
-                InfoRow("Автопродление", if (terms.autoRenew) "Включено" else "Выключено")
+                InfoRow(stringResource(R.string.annual_rate), "${terms.rate.formatted()} %"); Rule()
+                InfoRow(stringResource(R.string.duration), pluralStringResource(R.plurals.term_days, days.toInt(), days)); Rule()
+                InfoRow(stringResource(R.string.interest_payout), payoutLabel(terms.payout)); Rule()
+                InfoRow(stringResource(R.string.auto_renew), if (terms.autoRenew) stringResource(R.string.enabled) else stringResource(R.string.disabled))
             }
             if (deposit.closed == null) {
                 InterestForecast(terms)
-                SectionTitle("Напоминания")
-                Panel { InfoRow("По времени устройства", deposit.reminders.summary(), Icons.Outlined.Notifications, reminders) }
+                SectionTitle(stringResource(R.string.reminders))
+                Panel { InfoRow(stringResource(R.string.device_time), deposit.reminders.summary(LocalContext.current), Icons.Outlined.Notifications, reminders) }
                 OutlinedButton(close, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
-                    Text(if (terms.due < today) "Уточнить результат" else "Отметить закрытие")
+                    Text(if (terms.due < today) stringResource(R.string.confirm_outcome) else stringResource(R.string.mark_closed))
                 }
-                TextButton(renew, Modifier.align(Alignment.CenterHorizontally)) { Text("Записать продление") }
+                TextButton(renew, Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.record_renewal)) }
             }
             if (deposit.history.isNotEmpty()) {
-                SectionTitle("История условий")
+                SectionTitle(stringResource(R.string.terms_history))
                 Panel {
                     deposit.history.asReversed().forEachIndexed { index, past ->
                         if (index > 0) Rule()
                         InfoRow("${past.opened.label("dd.MM.yyyy")} — ${past.due.label("dd.MM.yyyy")}",
                             "${past.money} · ${past.rate.formatted()} %")
-                        InfoRow(past.payout, if (past.autoRenew) "С автопродлением" else "Без автопродления")
+                        InfoRow(payoutLabel(past.payout), if (past.autoRenew) stringResource(R.string.with_auto_renew) else stringResource(R.string.without_auto_renew))
                     }
                 }
             }
@@ -207,7 +208,7 @@ internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit,
 @Composable internal fun BankLine(bank: Bank) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BankIcon(bank)
-        Hint("${bank.name} · ${countries[bank.country] ?: bank.country}")
+        Hint("${bank.name} · ${countries[bank.country]?.let { stringResource(it) } ?: bank.country}")
     }
 }
 
@@ -215,21 +216,21 @@ internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit,
 internal fun CloseDialog(deposit: Deposit, today: LocalDate, dismiss: () -> Unit, close: (LocalDate) -> Unit) {
     var dateEpoch by rememberSaveable { mutableLongStateOf(minOf(today, deposit.terms.due).toEpochDay()) }
     val date = LocalDate.ofEpochDay(dateEpoch)
-    AlertDialog(onDismissRequest = dismiss, title = { Text("Закрытие вклада") },
+    AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.deposit_closure)) },
         text = { Column {
-            Text("Подтвердите фактическую дату закрытия. Вклад переместится в архив.")
-            DateRow("Фактическая дата", date, min = deposit.terms.opened, max = today, pickerTitle = "Дата закрытия") { dateEpoch = it.toEpochDay() }
-            if (date < deposit.terms.opened || date > today) Hint("Выберите дату с открытия вклада по сегодня.")
+            Text(stringResource(R.string.closure_prompt))
+            DateRow(stringResource(R.string.actual_date), date, min = deposit.terms.opened, max = today, pickerTitle = stringResource(R.string.closing_date)) { dateEpoch = it.toEpochDay() }
+            if (date < deposit.terms.opened || date > today) Hint(stringResource(R.string.closing_date_range))
         } }, confirmButton = {
-            TextButton({ close(date) }, enabled = date >= deposit.terms.opened && date <= today) { Text("Перенести в архив") }
-        }, dismissButton = { TextButton(dismiss) { Text("Отмена") } })
+            TextButton({ close(date) }, enabled = date >= deposit.terms.opened && date <= today) { Text(stringResource(R.string.move_to_archive)) }
+        }, dismissButton = { TextButton(dismiss) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable
 internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfolio, today: LocalDate, back: () -> Unit,
     saved: (Deposit) -> Unit) {
     val originalTerms = original?.terms
-    val title = when { renew -> "Продление вклада"; original != null -> "Редактирование"; else -> "Новый вклад" }
+    val title = when { renew -> stringResource(R.string.deposit_renewal); original != null -> stringResource(R.string.editing); else -> stringResource(R.string.new_deposit) }
     val id = rememberSaveable { original?.id ?: UUID.randomUUID().toString() }
     var bankId by rememberSaveable { mutableStateOf(original?.bank?.id.orEmpty()) }
     var bankName by rememberSaveable { mutableStateOf(original?.bank?.name.orEmpty()) }
@@ -282,7 +283,7 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Header(back, "Вклады")
+        Header(back, stringResource(R.string.deposits))
         PageBody(Modifier.weight(1f)) {
             Heading(title)
             if (renew && bank != null) BankLine(bank)
@@ -291,23 +292,23 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (bank != null) BankIcon(bank) else Icon(Icons.Outlined.AccountBalance, null, tint = colors.primary)
                     Column(Modifier.weight(1f)) {
-                        Hint("Банк")
-                        Text(bank?.name ?: "Выбрать банк", fontWeight = FontWeight.Bold)
+                        Hint(stringResource(R.string.bank))
+                        Text(bank?.name ?: stringResource(R.string.choose_bank), fontWeight = FontWeight.Bold)
                     }
                     Icon(Icons.Outlined.ChevronRight, null)
                 }
             }
-            if (submitted && bank == null) Text("Выберите банк", color = colors.error)
-            EditField(name, "Название", if (submitted && name.isBlank()) "Введите название" else null,
+            if (submitted && bank == null) Text(stringResource(R.string.bank_required), color = colors.error)
+            EditField(name, stringResource(R.string.name), if (submitted && name.isBlank()) stringResource(R.string.name_required) else null,
                 Modifier.widthIn(max = 340.dp).fillMaxWidth(.88f)) { name = it.take(100) }
 
             val largeFont = LocalConfiguration.current.fontScale >= 1.4f
             BoxWithConstraints(Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
                 val compact = maxWidth < 292.dp || largeFont
                 val numericFields: @Composable (Modifier, Modifier) -> Unit = { amountModifier, rateModifier ->
-                    DecimalField(amount, "Сумма", if (submitted && amountValue == null) "Введите сумму больше нуля" else null,
+                    DecimalField(amount, stringResource(R.string.amount), if (submitted && amountValue == null) stringResource(R.string.positive_amount) else null,
                         amountModifier, 2) { amount = it }
-                    DecimalField(rate, "Ставка, % годовых", if (submitted && rateValue == null) "Введите ставку от 0%" else null,
+                    DecimalField(rate, stringResource(R.string.annual_rate_field), if (submitted && rateValue == null) stringResource(R.string.rate_minimum) else null,
                         rateModifier, 8) { rate = it }
                 }
                 if (compact) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -321,28 +322,28 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
             }
             val currencyWidth = if (largeFont) 440.dp else 252.dp
             Box(Modifier.widthIn(max = currencyWidth).fillMaxWidth(if (largeFont) 1f else .82f)) {
-                Panel { ChoiceRow("Валюта", currency.ifEmpty { "Выбрать" }, currencies.keys.toList()) { currency = it } }
+                Panel { ChoiceRow(stringResource(R.string.currency), currency.ifEmpty { stringResource(R.string.choose) }, currencies.keys.toList()) { currency = it } }
             }
             SettingsGroup { DepositPeriodRow(opened, due, today) { first, last ->
                 openEpoch = first.toEpochDay()
                 dueEpoch = last.toEpochDay()
             } }
             if (submitted && (opened == null || due == null || due <= opened)) {
-                Text("Выберите даты открытия и окончания", color = colors.error)
+                Text(stringResource(R.string.deposit_dates_required), color = colors.error)
             }
 
             terms?.let { InterestForecast(it) }
             var optionsOpen by rememberSaveable { mutableStateOf(original != null) }
             SettingsGroup {
-                SettingsLink(Icons.Outlined.Tune, "Условия и напоминания", payout, expanded = optionsOpen) { optionsOpen = !optionsOpen }
+                SettingsLink(Icons.Outlined.Tune, stringResource(R.string.terms_and_reminders), payoutLabel(payout), expanded = optionsOpen) { optionsOpen = !optionsOpen }
                 androidx.compose.animation.AnimatedVisibility(visible = optionsOpen) {
                     Column {
                         SettingsLine()
-                        ChoiceRow("Выплата процентов", payout, payouts) { payout = it }
+                        ChoiceRow(stringResource(R.string.interest_payout), payout, payouts, { payoutLabel(it) }) { payout = it }
                         SettingsLine()
-                        SettingsToggle("Автопродление", autoRenew, { autoRenew = it })
+                        SettingsToggle(stringResource(R.string.auto_renew), autoRenew, { autoRenew = it })
                         SettingsLine()
-                        SettingsLink(Icons.Outlined.Notifications, "Напоминания", reminders.summary()) { subpage = "reminders" }
+                        SettingsLink(Icons.Outlined.Notifications, stringResource(R.string.reminders), reminders.summary(LocalContext.current)) { subpage = "reminders" }
                     }
                 }
             }
@@ -358,7 +359,7 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
                         saved(Deposit(id, bank, name.trim(), terms, reminders, since, history = history))
                     }
                 }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) {
-                    Text(if (renew) "Сохранить продление" else "Сохранить вклад")
+                    Text(if (renew) stringResource(R.string.save_renewal) else stringResource(R.string.save_deposit))
                 }
             }
         }
@@ -384,12 +385,13 @@ private fun DecimalField(value: String, label: String, error: String?, modifier:
 }
 
 @Composable
-internal fun ChoiceRow(label: String, current: String, choices: List<String>, onChange: (String) -> Unit) {
+internal fun ChoiceRow(label: String, current: String, choices: List<String>,
+    display: @Composable (String) -> String = { it }, onChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         InfoRow(label, current) { expanded = true }
         DropdownMenu(expanded, { expanded = false }) {
-            choices.forEach { value -> DropdownMenuItem({ Text(value) }, { expanded = false; onChange(value) }) }
+            choices.forEach { value -> DropdownMenuItem({ Text(display(value)) }, { expanded = false; onChange(value) }) }
         }
     }
 }
@@ -402,16 +404,16 @@ private fun BankPicker(banks: List<Bank>, initialCountry: String, back: () -> Un
     var custom by rememberSaveable { mutableStateOf(false) }
     var ownName by rememberSaveable { mutableStateOf("") }
     Column {
-        Header(back, "Новый вклад")
+        Header(back, stringResource(R.string.new_deposit))
         PageBody {
-            Heading("Выбор банка")
-            SearchField(query, "Название банка") { query = it }
+            Heading(stringResource(R.string.bank_picker))
+            SearchField(query, stringResource(R.string.bank_name)) { query = it }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                countries.forEach { (code, label) -> Pill(label, country == code) { country = code } }
+                countries.forEach { (code, label) -> Pill(stringResource(label), country == code) { country = code } }
             }
             val filtered = banks.filter { it.country == country && it.matches(query) }
-            if (filtered.isEmpty()) Hint("Банки не найдены")
-            TextButton({ ownName = query; custom = true }) { Text("Ввести свой банк") }
+            if (filtered.isEmpty()) Hint(stringResource(R.string.no_banks))
+            TextButton({ ownName = query; custom = true }) { Text(stringResource(R.string.add_custom_bank)) }
             if (filtered.isNotEmpty()) Panel {
                 filtered.forEachIndexed { index, bank ->
                     if (index > 0) Rule()
@@ -427,10 +429,10 @@ private fun BankPicker(banks: List<Bank>, initialCountry: String, back: () -> Un
             }
         }
     }
-    if (custom) AlertDialog(onDismissRequest = { custom = false }, title = { Text("Свой банк · ${countries.getValue(country)}") },
-        text = { EditField(ownName, "Название банка", null) { ownName = it.take(100) } },
-        confirmButton = { TextButton({ pick(Bank("custom:${UUID.randomUUID()}", country, ownName.trim())) }, enabled = ownName.isNotBlank()) { Text("Выбрать") } },
-        dismissButton = { TextButton({ custom = false }) { Text("Отмена") } })
+    if (custom) AlertDialog(onDismissRequest = { custom = false }, title = { Text(stringResource(R.string.custom_bank_country, stringResource(countries.getValue(country)))) },
+        text = { EditField(ownName, stringResource(R.string.bank_name), null) { ownName = it.take(100) } },
+        confirmButton = { TextButton({ pick(Bank("custom:${UUID.randomUUID()}", country, ownName.trim())) }, enabled = ownName.isNotBlank()) { Text(stringResource(R.string.choose)) } },
+        dismissButton = { TextButton({ custom = false }) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable
@@ -443,14 +445,14 @@ internal fun ReminderEditor(parent: String, subtitle: String, settings: Reminder
     Column {
         Header(back, parent)
         PageBody {
-            Heading("Напоминания")
+            Heading(stringResource(R.string.reminders))
             if (subtitle.isNotBlank()) Hint(subtitle)
-            SectionTitle("О закрытии")
-            Panel { SettingsToggle("Уведомлять", settings.enabled, { onChange(settings.copy(enabled = it)) }) }
+            SectionTitle(stringResource(R.string.closure_reminders))
+            Panel { SettingsToggle(stringResource(R.string.notify), settings.enabled, { onChange(settings.copy(enabled = it)) }) }
             if (settings.enabled && !allowed && openPermission != null) {
-                NativeCard(openPermission) { InfoRow("Уведомления отключены", "Настройки Android") }
+                NativeCard(openPermission) { InfoRow(stringResource(R.string.notification_permission_missing), stringResource(R.string.android_settings)) }
             }
-            SectionTitle("Когда напомнить")
+            SectionTitle(stringResource(R.string.reminder_timing))
             Panel {
                 reminderLabels.entries.forEachIndexed { index, (days, label) ->
                     if (index > 0) Rule()
@@ -459,27 +461,27 @@ internal fun ReminderEditor(parent: String, subtitle: String, settings: Reminder
                         val newDays = if (checked) settings.days - days else settings.days + days
                         onChange(settings.copy(days = newDays))
                     }).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, Modifier.weight(1f))
+                        Text(stringResource(label), Modifier.weight(1f))
                         if (checked) Icon(Icons.Outlined.Check, null, tint = colors.primary)
                     }
                 }
             }
-            SectionTitle("Время на устройстве")
+            SectionTitle(stringResource(R.string.time_on_device))
             Panel {
-                InfoRow("По местному времени", settings.time.toString(), Icons.Outlined.Schedule) {
+                InfoRow(stringResource(R.string.local_time), settings.time.toString(), Icons.Outlined.Schedule) {
                     showTimePicker = true
                 }
             }
             val nextText = when {
-                !settings.enabled -> "Уведомления выключены"
-                settings.days.isEmpty() -> "Сроки напоминаний не выбраны"
-                next != null -> "${next.at.atZone(zone).toLocalDate().label()} около ${settings.time}"
-                deposit != null -> "Будущих напоминаний нет"
-                else -> "Расписание рассчитывается для каждого вклада"
+                !settings.enabled -> stringResource(R.string.reminders_off)
+                settings.days.isEmpty() -> stringResource(R.string.reminder_days_missing)
+                next != null -> stringResource(R.string.reminder_at, next.at.atZone(zone).toLocalDate().label(), settings.time)
+                deposit != null -> stringResource(R.string.no_future_reminders)
+                else -> stringResource(R.string.reminder_schedule_per_deposit)
             }
             Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, color = colors.primaryContainer) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Ближайшее уведомление", color = colors.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.next_notification), color = colors.onPrimaryContainer, fontWeight = FontWeight.Bold)
                     Text(nextText, color = colors.onPrimaryContainer)
                 }
             }
@@ -499,7 +501,7 @@ internal fun CalendarScreen(month: YearMonth, today: LocalDate, deposits: List<D
     Column {
         Header()
         PageBody {
-            Heading("Календарь")
+            Heading(stringResource(R.string.calendar))
             SettingsGroup {
                 Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
                     MonthBrowser(month, change = change) {
@@ -507,8 +509,8 @@ internal fun CalendarScreen(month: YearMonth, today: LocalDate, deposits: List<D
                             val items = days[date].orEmpty()
                             val description = buildString {
                                 append(date.label("d MMMM yyyy"))
-                                if (date == today) append(", сегодня")
-                                if (items.isNotEmpty()) append(", вкладов к закрытию: ${items.size}")
+                                if (date == today) append(stringResource(R.string.today_suffix))
+                                if (items.isNotEmpty()) append(stringResource(R.string.maturities_suffix, items.size))
                             }
                             val select = if (items.isEmpty()) Modifier else Modifier.clickable {
                                 if (items.size == 1) open(items.first()) else openDate(date)
@@ -521,12 +523,12 @@ internal fun CalendarScreen(month: YearMonth, today: LocalDate, deposits: List<D
                     }
                 }
             }
-            SectionTitle("Сроки в этом месяце", days.values.sumOf { it.size }.toString())
+            SectionTitle(stringResource(R.string.maturities_this_month), days.values.sumOf { it.size }.toString())
             if (days.isEmpty()) {
-                Hint("В этом месяце закрытий нет.")
+                Hint(stringResource(R.string.no_maturities_this_month))
                 val next = active.firstOrNull { it.terms.due >= today }?.terms?.due
                 if (next != null && YearMonth.from(next) != month) {
-                    TextButton({ change(YearMonth.from(next)) }) { Text("К ближайшему сроку") }
+                    TextButton({ change(YearMonth.from(next)) }) { Text(stringResource(R.string.jump_to_maturity)) }
                 }
             }
             days.forEach { (date, items) ->
@@ -540,10 +542,10 @@ internal fun CalendarScreen(month: YearMonth, today: LocalDate, deposits: List<D
 @Composable
 internal fun DepositListScreen(title: String, deposits: List<Deposit>, today: LocalDate, back: () -> Unit, open: (Deposit) -> Unit) {
     Column {
-        Header(back, "Вклады")
+        Header(back, stringResource(R.string.deposits))
         PageBody {
             Heading(title)
-            if (deposits.isEmpty()) Hint("Здесь пока нет вкладов")
+            if (deposits.isEmpty()) Hint(stringResource(R.string.no_deposits))
             else Panel { deposits.forEachIndexed { index, deposit -> if (index > 0) Rule(); DepositRow(deposit, today) { open(deposit) } } }
         }
     }

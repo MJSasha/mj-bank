@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -102,6 +103,7 @@ fun StartupBanner(
     if (!waiting && (!animate || finished)) return
 
     val graphite = colorResource(R.color.mj_icon_background)
+    val launching = stringResource(R.string.launching)
     BoxWithConstraints(
         Modifier.fillMaxSize().testTag("startup-banner")
             .drawBehind {
@@ -109,7 +111,7 @@ fun StartupBanner(
             }
             .clearAndSetSemantics {
                 if (waiting) {
-                    contentDescription = "Запускается MJ Bank"
+                    contentDescription = launching
                     progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                 } else hideFromAccessibility()
             },

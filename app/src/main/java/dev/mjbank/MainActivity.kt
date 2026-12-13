@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -262,17 +263,17 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
                             savedPage = "home"
                         }
                     }
-                    "reminder" -> if (deposit != null) ReminderEditor("Вклад", "${deposit.bank.name} · ${deposit.name}",
+                    "reminder" -> if (deposit != null) ReminderEditor(stringResource(R.string.deposit), "${deposit.bank.name} · ${deposit.name}",
                         deposit.reminders, deposit, ::back, allowed, openNotificationSettings) { value ->
                         portfolio.save(deposit.copy(reminders = value, scheduleSince = java.time.Instant.now()))
                         if (value.enabled && value.days.isNotEmpty()) askNotifications()
                     }
-                    "defaults" -> ReminderEditor("Настройки", "Для новых вкладов", portfolio.defaults, null,
+                    "defaults" -> ReminderEditor(stringResource(R.string.settings), stringResource(R.string.new_deposit_defaults), portfolio.defaults, null,
                         ::back, allowed, openNotificationSettings) {
                         portfolio.changeDefaults(it)
                         if (it.enabled && it.days.isNotEmpty()) askNotifications()
                     }
-                    "archive" -> DepositListScreen("Архив", portfolio.deposits.filter { it.closed != null }.sortedByDescending { it.closed },
+                    "archive" -> DepositListScreen(stringResource(R.string.archive), portfolio.deposits.filter { it.closed != null }.sortedByDescending { it.closed },
                         today, ::back, { push("detail/${it.id}") })
                     "date" -> LocalDate.parse(current.substringAfter('/')).let { day ->
                         DepositListScreen(day.label("d MMMM yyyy"), activeDeposits(portfolio.deposits).filter { it.terms.due == day },
@@ -288,7 +289,7 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
             if (wide) NavigationRail(containerColor = colors.surface) {
                 destinations.forEach { destination ->
                     NavigationRailItem(selected = destination.id == page, onClick = { selectPage(destination.id) },
-                        icon = { Icon(destination.icon, destination.title) })
+                        icon = { Icon(destination.icon, stringResource(destination.title)) })
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight().then(gesture)) {

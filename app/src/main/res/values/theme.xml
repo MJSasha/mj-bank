@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">MJ Bank</string>
+    <string name="app_name" translatable="false">MJ Bank</string>
     <color name="mj_icon_background">#1E222D</color>
     <style name="Theme.MjBank.Base" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/mj_icon_background</item>

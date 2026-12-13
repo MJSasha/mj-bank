@@ -14,6 +14,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -44,21 +45,21 @@ internal fun ReminderTimePicker(time: LocalTime, dismiss: () -> Unit, confirm: (
         ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Время напоминания", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.reminder_time), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TimeWheel("Часы", "ч.", 24, hour, hourState, rows, Modifier.weight(1f))
+                    TimeWheel(stringResource(R.string.hours), stringResource(R.string.hours_short), 24, hour, hourState, rows, Modifier.weight(1f))
                     Text(":", color = colors.primary, style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier.padding(top = 22.dp))
-                    TimeWheel("Минуты", "мин.", 60, minute, minuteState, rows, Modifier.weight(1f))
+                    TimeWheel(stringResource(R.string.minutes), stringResource(R.string.minutes_short), 60, minute, minuteState, rows, Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    TextButton(dismiss) { Text("Отмена") }
+                    TextButton(dismiss) { Text(stringResource(R.string.cancel)) }
                     Button(
                         onClick = { confirm(LocalTime.of(hour, minute)) },
                         enabled = !hourState.isScrollInProgress && !minuteState.isScrollInProgress,
                         shape = MaterialTheme.shapes.small,
-                    ) { Text("Готово") }
+                    ) { Text(stringResource(R.string.done)) }
                 }
             }
         }

@@ -27,17 +27,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal data class Destination(val id: String, val title: String, val icon: ImageVector)
+internal data class Destination(val id: String, val title: Int, val icon: ImageVector)
 internal val destinations = listOf(
-    Destination("home", "Вклады", Icons.Outlined.AccountBalanceWallet),
-    Destination("calendar", "Календарь", Icons.Outlined.CalendarMonth),
-    Destination("settings", "Настройки", Icons.Outlined.Tune),
+    Destination("home", R.string.deposits, Icons.Outlined.AccountBalanceWallet),
+    Destination("calendar", R.string.calendar, Icons.Outlined.CalendarMonth),
+    Destination("settings", R.string.settings, Icons.Outlined.Tune),
 )
 
 internal data class DestinationSwipe(val destination: String, val direction: Int)
@@ -144,7 +145,7 @@ internal fun PhoneNavigation(active: String, swipeTarget: String?, enabled: Bool
                 NavigationBarItem(
                     selected = selected, enabled = enabled, onClick = { onSelect(destination.id) },
                     colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent),
-                    icon = { Icon(destination.icon, destination.title, Modifier.size(24.dp), tint = tint) },
+                    icon = { Icon(destination.icon, stringResource(destination.title), Modifier.size(24.dp), tint = tint) },
                 )
             }
         }

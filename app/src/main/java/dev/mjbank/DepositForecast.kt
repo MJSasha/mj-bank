@@ -1,5 +1,7 @@
 package dev.mjbank
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import java.math.BigDecimal
@@ -31,11 +33,11 @@ internal fun Terms.estimatedInterest(): BigDecimal {
 internal fun InterestForecast(terms: Terms) {
     val interest = remember(terms) { terms.estimatedInterest() }
     SettingsGroup {
-        InfoRow("Прогноз дохода", "${interest.formatted()} ${currencies.getValue(terms.currency)}")
+        InfoRow(stringResource(R.string.interest_forecast), "${interest.formatted()} ${currencies.getValue(terms.currency)}")
     }
     val accrual = when (terms.payout) {
-        "С капитализацией" -> "Ежемесячная капитализация"
-        else -> "Без капитализации"
+        "С капитализацией" -> stringResource(R.string.monthly_compounding)
+        else -> stringResource(R.string.no_compounding)
     }
-    Hint("$accrual · база 365 дней · до налогов")
+    Hint(stringResource(R.string.forecast_basis, accrual))
 }

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,18 +36,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.time.DayOfWeek
+import java.time.format.TextStyle
 import java.time.LocalDate
 import java.time.YearMonth
 
 @Composable
-internal fun DepositPeriodRow(start: LocalDate?, end: LocalDate?, today: LocalDate, title: String = "Период вклада",
-    startLabel: String = "Открытие", endLabel: String = "Окончание", allowSameDay: Boolean = false,
+internal fun DepositPeriodRow(start: LocalDate?, end: LocalDate?, today: LocalDate, title: String = stringResource(R.string.deposit_period),
+    startLabel: String = stringResource(R.string.opening), endLabel: String = stringResource(R.string.maturity), allowSameDay: Boolean = false,
     onChange: (LocalDate, LocalDate) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     SettingsLink(Icons.Outlined.CalendarMonth, title,
-        if (start != null && end != null) "${start.label("dd.MM.yyyy")} — ${end.label("dd.MM.yyyy")}" else "Выбрать даты") {
+        if (start != null && end != null) "${start.label("dd.MM.yyyy")} — ${end.label("dd.MM.yyyy")}" else stringResource(R.string.choose_dates)) {
         focus.clearFocus()
         keyboard?.hide()
         open = true
@@ -86,7 +89,7 @@ private enum class Period { Month, Year }
 @Composable
 private fun CalendarDialog(title: String, today: LocalDate, initialMonth: YearMonth,
     start: LocalDate?, end: LocalDate?, range: Boolean, bounds: ClosedRange<LocalDate>,
-    startLabel: String = "Открытие", endLabel: String = "Окончание", allowSameDay: Boolean = false,
+    startLabel: String = stringResource(R.string.opening), endLabel: String = stringResource(R.string.maturity), allowSameDay: Boolean = false,
     dismiss: () -> Unit, confirm: (LocalDate, LocalDate?) -> Unit) {
     var firstEpoch by rememberSaveable { mutableStateOf(start?.toEpochDay()) }
     var lastEpoch by rememberSaveable { mutableStateOf(end?.toEpochDay()) }
@@ -118,9 +121,9 @@ private fun CalendarDialog(title: String, today: LocalDate, initialMonth: YearMo
                             val enabled = date in bounds
                             val dateLabel = buildString {
                                 append(date.label("d MMMM yyyy"))
-                                if (date == today) append(", сегодня")
-                                if (range && isFirst) append(", ${startLabel.lowercase(russian)}")
-                                if (isLast) append(", ${endLabel.lowercase(russian)}")
+                                if (date == today) append(stringResource(R.string.today_suffix))
+                                if (range && isFirst) append(", ${startLabel.lowercase(displayLocale)}")
+                                if (isLast) append(", ${endLabel.lowercase(displayLocale)}")
                             }
                             Box(
                                 Modifier.fillMaxSize().selectable(isInside || isFirst, enabled = enabled, role = Role.Button,
@@ -152,9 +155,9 @@ private fun CalendarDialog(title: String, today: LocalDate, initialMonth: YearMo
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
-                    TextButton(dismiss) { Text("Отмена") }
+                    TextButton(dismiss) { Text(stringResource(R.string.cancel)) }
                     Button({ first?.let { confirm(it, last) } },
-                        enabled = first != null && (!range || last != null), shape = MaterialTheme.shapes.small) { Text("Готово") }
+                        enabled = first != null && (!range || last != null), shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.done)) }
                 }
             }
         }
@@ -168,7 +171,7 @@ private fun RangeEndpoint(label: String, date: LocalDate?, pending: Boolean, mod
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        Text(date?.label("dd.MM.yyyy") ?: "Выбрать", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Text(date?.label("dd.MM.yyyy") ?: stringResource(R.string.choose), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -176,6 +179,7 @@ private fun RangeEndpoint(label: String, date: LocalDate?, pending: Boolean, mod
 internal fun MonthBrowser(month: YearMonth, bounds: ClosedRange<LocalDate> = calendarBounds(month.atDay(1), month.atEndOfMonth()),
     change: (YearMonth) -> Unit, content: @Composable () -> Unit) {
     var pick by rememberSaveable { mutableStateOf<Period?>(null) }
+    val monthYearLabel = stringResource(R.string.choose_month_year)
     val low = YearMonth.from(bounds.start)
     val high = YearMonth.from(bounds.endInclusive)
     fun show(value: YearMonth) {
@@ -189,13 +193,13 @@ internal fun MonthBrowser(month: YearMonth, bounds: ClosedRange<LocalDate> = cal
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             TextButton(
                 onClick = { pick = if (pick == null) Period.Month else null },
-                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Выбрать месяц и год" },
+                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = monthYearLabel },
                 contentPadding = PaddingValues(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface),
             ) {
                 Text(
                     buildAnnotatedString {
-                        append(month.atDay(1).label("LLLL").replaceFirstChar { it.titlecase(russian) })
+                        append(month.atDay(1).label("LLLL").replaceFirstChar { it.titlecase(displayLocale) })
                         append(" ")
                         withStyle(SpanStyle(color = colors.onSurfaceVariant)) { append(month.year.toString()) }
                     },
@@ -208,23 +212,23 @@ internal fun MonthBrowser(month: YearMonth, bounds: ClosedRange<LocalDate> = cal
             }
         }
         IconButton({ show(month.minusMonths(1)) }, enabled = month > low) {
-            Icon(Icons.Outlined.ChevronLeft, "Предыдущий месяц")
+            Icon(Icons.Outlined.ChevronLeft, stringResource(R.string.previous_month))
         }
         IconButton({ show(month.plusMonths(1)) }, enabled = month < high) {
-            Icon(Icons.Outlined.ChevronRight, "Следующий месяц")
+            Icon(Icons.Outlined.ChevronRight, stringResource(R.string.next_month))
         }
     }
     if (pick != null) {
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = pick == Period.Month, onClick = { pick = Period.Month }, label = { Text("Месяц") })
-            FilterChip(selected = pick == Period.Year, onClick = { pick = Period.Year }, label = { Text("Год") })
+            FilterChip(selected = pick == Period.Month, onClick = { pick = Period.Month }, label = { Text(stringResource(R.string.month)) })
+            FilterChip(selected = pick == Period.Year, onClick = { pick = Period.Year }, label = { Text(stringResource(R.string.year)) })
         }
     }
     when (pick) {
         null -> Box(Modifier.screenEntrance(month, distance = 3.dp).padding(top = 8.dp)) { content() }
         Period.Month -> PeriodList(
             (1..12).toList(), month.monthValue, firstVisible = (month.monthValue - 2).coerceAtLeast(0),
-            label = { YearMonth.of(month.year, it).atDay(1).label("LLLL").replaceFirstChar { c -> c.titlecase(russian) } },
+            label = { YearMonth.of(month.year, it).atDay(1).label("LLLL").replaceFirstChar { c -> c.titlecase(displayLocale) } },
             enabled = { YearMonth.of(month.year, it) in low..high },
             choose = { show(YearMonth.of(month.year, it)) },
         )
@@ -262,8 +266,8 @@ private fun PeriodList(values: List<Int>, active: Int, firstVisible: Int, label:
 internal fun MonthGrid(month: YearMonth, dayContent: @Composable (LocalDate) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth()) {
-            listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach { day ->
-                Text(day, Modifier.weight(1f), textAlign = TextAlign.Center,
+            DayOfWeek.entries.forEach { day ->
+                Text(day.getDisplayName(TextStyle.SHORT, displayLocale).replaceFirstChar { it.titlecase(displayLocale) }, Modifier.weight(1f), textAlign = TextAlign.Center,
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
             }
         }

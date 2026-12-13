@@ -1,5 +1,7 @@
 package dev.mjbank
 
+import android.content.res.Resources
+
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
@@ -24,8 +26,10 @@ import androidx.compose.material.icons.outlined.Settings as SettingsIcon
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -46,6 +50,7 @@ import java.time.LocalDate
 @Composable
 internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Unit, back: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val inbox = remember(context) { FreedomInbox(context) }
     val connection = remember(context) { FreedomConnection(context) }
     val scope = rememberCoroutineScope()
@@ -113,12 +118,12 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                 startDay = rows.minOf { it.date }.toEpochDay()
                 endDay = rows.maxOf { it.date }.toEpochDay()
                 checkedRows = emptySet()
-                info = "Строк в выписке: ${rows.size}"
+                info = resources.getString(R.string.statement_count, rows.size)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = if (failure is FreedomSyncError) failure.message else "Не удалось прочитать PDF Freedom Banker."
+            error = if (failure is FreedomSyncError) resources.getString(failure.messageResource, *failure.messageArgs) else resources.getString(R.string.statement_read_failed)
         } finally {
             if (file == sharedStatement) statementHandled(file) else pickedFile = null
             importing = false
@@ -135,7 +140,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                 val loaded = withContext(Dispatchers.IO) {
                     val token = pasted.ifEmpty { connection.readToken().orEmpty() }
                     if (token.isEmpty() || token.any { it !in '!'..'~' } || token.length > 4096) {
-                        throw FreedomSyncError("Вставь действующий токен Дзен-мани.")
+                        throw FreedomSyncError(R.string.zen_token_required)
                     }
                     FreedomZenmoney(token).accounts().also {
                         if (pasted.isNotEmpty()) connection.saveToken(token)
@@ -153,7 +158,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                error = freedomError(failure)
+                error = freedomError(resources, failure)
             } finally {
                 busy = false
             }
@@ -228,7 +233,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
             var skipped = 0
             try {
                 val token = withContext(Dispatchers.IO) { connection.readToken() }
-                    ?: throw FreedomSyncError("Подключи Дзен-мани.")
+                    ?: throw FreedomSyncError(R.string.zen_connection_required)
                 val client = FreedomZenmoney(token)
                 val current = withContext(Dispatchers.IO) { client.refreshExpenses(snapshot) }
                 accounts = current
@@ -247,18 +252,18 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                         continue
                     }
                     val attempt = if (previous != null) {
-                        if (previous.account != account.id) throw FreedomSyncError("Выбери счёт, с которого начали отправку.")
+                        if (previous.account != account.id) throw FreedomSyncError(R.string.use_original_account)
                         previous
                     } else {
                         val debit = row?.takeIf { it.currency == account.currency }
-                            ?: throw FreedomSyncError("Выбери строку выписки в валюте счёта.")
+                            ?: throw FreedomSyncError(R.string.use_account_currency)
                         if (category.id != null && category.id !in current.expenseCategories) {
-                            throw FreedomSyncError("Категория изменилась в Дзен-мани. Проверь её перед записью.")
+                            throw FreedomSyncError(R.string.category_changed)
                         }
                         if (purchase.merchant.isBlank()) inbox.capture(purchase)
                         FreedomAttempt(cursor, account.id, debit.amount, debit.id, category).also {
                             if (!inbox.startAttempt(purchase, it)) {
-                                throw FreedomSyncError("Не удалось закрепить строку выписки. Открой её снова.")
+                                throw FreedomSyncError(R.string.reserve_row_failed)
                             }
                             statement = inbox.statementRows()
                         }
@@ -270,11 +275,11 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                error = freedomError(failure)
+                error = freedomError(resources, failure)
             } finally {
                 info = listOfNotNull(
-                    "Записано в Дзен-мани: $sent".takeIf { sent > 0 },
-                    "Нужно сверить с Дзен-мани: $skipped".takeIf { skipped > 0 },
+                    resources.getString(R.string.zen_saved_count, sent).takeIf { sent > 0 },
+                    resources.getString(R.string.zen_review_count, skipped).takeIf { skipped > 0 },
                 ).joinToString(". ").takeIf { it.isNotEmpty() }
                 busy = false
             }
@@ -288,43 +293,43 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
 
     if (connectionOpen) {
         Column(Modifier.fillMaxSize()) {
-            Header({ connectionOpen = false }, "Подключение")
+            Header({ connectionOpen = false }, stringResource(R.string.connection))
             PageBody(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 620.dp).imePadding()) {
                 error?.let { Text(it, status, color = colors.error) }
                 SettingsGroup {
-                    SettingsLink(Icons.Outlined.Notifications, "Уведомления Freedom Banker",
-                        if (hasAccess) "Доступ открыт" else "Открыть доступ в настройках Android") {
+                    SettingsLink(Icons.Outlined.Notifications, stringResource(R.string.freedom_notifications),
+                        if (hasAccess) stringResource(R.string.access_granted) else stringResource(R.string.grant_in_settings)) {
                         try {
                             context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                         } catch (_: ActivityNotFoundException) {
-                            error = "Открой доступ к уведомлениям для MJ Bank в настройках Android."
+                            error = resources.getString(R.string.grant_notification_access)
                         }
                     }
                 }
-                Text("Дзен-мани", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.zenmoney), style = MaterialTheme.typography.titleMedium)
                 SettingsGroup {
                     if (showToken || accounts == null) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (showToken) {
                                 OutlinedTextField(tokenInput, { tokenInput = it }, modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("Токен Дзен-мани") }, visualTransformation = PasswordVisualTransformation(),
+                                    label = { Text(stringResource(R.string.zen_token)) }, visualTransformation = PasswordVisualTransformation(),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                     enabled = !busy, singleLine = true)
                             }
                             FilledTonalButton(::connect, Modifier.heightIn(min = 48.dp),
                                 enabled = !busy && (tokenInput.isNotBlank() || hasToken && !showToken)) {
-                                Text(if (busy) "Загрузка…" else if (showToken) "Подключить" else "Загрузить счета")
+                                Text(if (busy) stringResource(R.string.loading) else if (showToken) stringResource(R.string.connect) else stringResource(R.string.load_accounts))
                             }
                         }
                     }
                     accounts?.let { loaded ->
                         if (loaded.accounts.isEmpty()) {
-                            Box(Modifier.padding(16.dp)) { Hint("В Дзен-мани нет активного счёта для записи расходов.") }
+                            Box(Modifier.padding(16.dp)) { Hint(stringResource(R.string.no_expense_account)) }
                             TextButton(::connect, Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
-                                enabled = !busy) { Text("Загрузить счета") }
+                                enabled = !busy) { Text(stringResource(R.string.load_accounts)) }
                         } else {
-                            SettingsLink(Icons.Outlined.AccountBalanceWallet, "Счёт списания",
-                                selectedAccount?.let { "${it.name} · ${it.currency}" } ?: "Выбрать счёт",
+                            SettingsLink(Icons.Outlined.AccountBalanceWallet, stringResource(R.string.debit_account),
+                                selectedAccount?.let { "${it.name} · ${it.currency}" } ?: stringResource(R.string.choose_account),
                                 expanded = pickingAccount) { if (!busy) pickingAccount = !pickingAccount }
                             if (pickingAccount) loaded.accounts.forEach { account ->
                                 SettingsLink(Icons.Outlined.AccountBalanceWallet, account.name, account.currency) {
@@ -341,9 +346,9 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                     }
                     if (hasToken && !showToken) {
                         TextButton(::connect, Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
-                            enabled = !busy) { Text("Обновить данные") }
+                            enabled = !busy) { Text(stringResource(R.string.refresh_data)) }
                         TextButton({ showToken = true }, Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
-                            enabled = !busy) { Text("Заменить токен") }
+                            enabled = !busy) { Text(stringResource(R.string.replace_token)) }
                     }
                 }
             }
@@ -353,30 +358,30 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
 
     Column(Modifier.fillMaxSize()) {
         Header(back, "Freedom Banker") {
-            IconButton({ connectionOpen = true }) { Icon(Icons.Outlined.SettingsIcon, "Настройки подключения") }
+            IconButton({ connectionOpen = true }) { Icon(Icons.Outlined.SettingsIcon, stringResource(R.string.connection_settings)) }
         }
         key(tab) {
             PageBody(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 620.dp)) {
-                Heading("Сверка списаний")
+                Heading(stringResource(R.string.review_debits))
                 if (selectedAccount != null) {
-                    Hint("${selectedAccount.name} · Дзен-мани")
+                    Hint(stringResource(R.string.zen_account, selectedAccount.name))
                 } else if (tab != FreedomTab.Review || toSend.isEmpty()) {
                     TextButton({ connectionOpen = true }, Modifier.heightIn(min = 48.dp)) {
                         Text(when {
-                            !hasToken -> "Подключить Дзен-мани"
-                            busy -> "Загружаем счета…"
-                            else -> "Проверить подключение"
+                            !hasToken -> stringResource(R.string.connect_zenmoney)
+                            busy -> stringResource(R.string.loading_accounts)
+                            else -> stringResource(R.string.check_connection)
                         })
                     }
                 }
                 if (!hasAccess && selectedAccount != null) {
                     TextButton({ connectionOpen = true }, Modifier.heightIn(min = 48.dp)) {
-                        Text("Включить сбор уведомлений")
+                        Text(stringResource(R.string.enable_notification_capture))
                     }
                 }
                 if (tab == FreedomTab.Review) {
                     val openFile = { picker.launch(arrayOf("application/pdf")) }
-                    val label = if (importing) "Читаем выписку…" else "Загрузить PDF"
+                    val label = if (importing) stringResource(R.string.reading_statement) else stringResource(R.string.load_pdf)
                     if (toSend.isEmpty()) {
                         Button(openFile, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy && !importing) {
                             Text(label)
@@ -392,14 +397,14 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                 TextButton({ periodOpen = true }, Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (from == null || until == null) "Период: все даты"
+                    Text(if (from == null || until == null) stringResource(R.string.period_all_dates)
                         else if (from == until) from.label("d MMMM yyyy")
                         else "${from.label("dd.MM.yyyy")} — ${until.label("dd.MM.yyyy")}")
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("К сверке ${visiblePurchases.size + unpaired.size}", tab == FreedomTab.Review) { tab = FreedomTab.Review }
-                    Pill("Отправлено ${visibleSent.size}", tab == FreedomTab.Sent) { tab = FreedomTab.Sent }
-                    Pill("Убрано $hiddenCount", tab == FreedomTab.Removed) { tab = FreedomTab.Removed }
+                    Pill(stringResource(R.string.review_count, visiblePurchases.size + unpaired.size), tab == FreedomTab.Review) { tab = FreedomTab.Review }
+                    Pill(stringResource(R.string.sent_count, visibleSent.size), tab == FreedomTab.Sent) { tab = FreedomTab.Sent }
+                    Pill(stringResource(R.string.removed_count, hiddenCount), tab == FreedomTab.Removed) { tab = FreedomTab.Removed }
                 }
                 info?.let { Text(it, status, color = colors.onSurfaceVariant) }
                 error?.let { Text(it, status, color = colors.error) }
@@ -407,12 +412,12 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                 when (tab) {
                     FreedomTab.Review -> {
                         if (visiblePurchases.isEmpty() && unpaired.isEmpty()) {
-                            val emptyTitle = if (visibleSent.isNotEmpty()) "Всё сверено" else "Нет строк к сверке"
+                            val emptyTitle = if (visibleSent.isNotEmpty()) stringResource(R.string.review_complete) else stringResource(R.string.nothing_to_review)
                             SectionTitle(emptyTitle)
-                            Hint("Загрузи выписку Freedom Banker или выбери другой период.")
+                            Hint(stringResource(R.string.choose_statement_or_period))
                         }
                         if (visiblePurchases.isNotEmpty()) {
-                            SectionTitle("Покупки")
+                            SectionTitle(stringResource(R.string.purchases))
                             SettingsGroup {
                                 visiblePurchases.forEachIndexed { index, purchase ->
                                     if (index > 0) SettingsLine()
@@ -425,12 +430,12 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                     val categoryName = category.id?.let { accounts?.expenseCategories?.get(it) }
                                     val debit = matchedRow?.let { "${it.amount.formatted()} ${it.currency}" }
                                     val original = "${purchase.original.value.formatted()} ${purchase.original.currency}"
-                                    SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, purchase.merchant.ifBlank { "Списание без уведомления" },
+                                    SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, purchase.merchant.ifBlank { stringResource(R.string.debit_without_notification) },
                                         listOfNotNull(debit ?: original, purchase.date.label(), when {
-                                            matches.isNotEmpty() -> "Проверить дубль"
-                                            purchase.attempt != null -> "Повторить отправку"
-                                            matchedRow == null -> "Выбрать списание"
-                                            purchase.merchant.isNotBlank() -> categoryName ?: "Без категории"
+                                            matches.isNotEmpty() -> stringResource(R.string.check_duplicate)
+                                            purchase.attempt != null -> stringResource(R.string.retry_send)
+                                            matchedRow == null -> stringResource(R.string.choose_debit)
+                                            purchase.merchant.isNotBlank() -> categoryName ?: stringResource(R.string.uncategorized)
                                             else -> null
                                         }).joinToString(" · "),
                                         expanded = expanded) {
@@ -446,7 +451,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             if (category.id != null || purchase.merchant.isNotBlank()) {
-                                                if (debit != null && debit != original) Hint("Покупка на $original")
+                                                if (debit != null && debit != original) Hint(stringResource(R.string.purchase_amount, original))
                                                 FreedomCategoryControl(category, accounts?.expenseCategories.orEmpty(),
                                                     enabled = attempt == null && !busy) { selected ->
                                                     categoryChoices = categoryChoices + (purchase.id to
@@ -454,22 +459,22 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                                 }
                                             }
                                             if (attempt != null) {
-                                                Hint("Списание ${attempt.debit.formatted()} к повторной отправке.")
+                                                Hint(stringResource(R.string.retry_debit, attempt.debit.formatted()))
                                             } else if (candidates.isEmpty()) {
-                                                Hint(if (statement.isEmpty()) "Загрузи PDF, чтобы найти сумму списания."
-                                                    else "В выписке нет подходящих строк для этой покупки.")
+                                                Hint(if (statement.isEmpty()) stringResource(R.string.import_for_debit)
+                                                    else stringResource(R.string.no_matching_rows))
                                             } else {
-                                                SectionTitle("Списание из выписки")
+                                                SectionTitle(stringResource(R.string.statement_debit))
                                                 val free = candidates.filter { it.id !in occupied || it.id == paired?.id }
                                                 free.take(candidateLimit).forEach { row ->
                                                     DebitChoice(row, row.id == paired?.id, true, !busy) {
                                                         choices = choices + (purchase.id to row.id)
                                                     }
                                                 }
-                                                if (free.isEmpty()) Hint("Эти строки уже выбраны для других покупок.")
+                                                if (free.isEmpty()) Hint(stringResource(R.string.rows_already_selected))
                                                 if (candidateLimit < free.size) {
                                                     TextButton({ candidateLimit += 10 }, Modifier.heightIn(min = 48.dp)) {
-                                                        Text("Ещё строки")
+                                                        Text(stringResource(R.string.more_rows))
                                                     }
                                                 }
                                             }
@@ -480,16 +485,16 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                             } else if (attempt != null) {
                                                 Button({ send(listOf(purchase to null)) }, Modifier.heightIn(min = 48.dp),
                                                     enabled = !busy && selectedAccount != null) {
-                                                    Text("Повторить отправку")
+                                                    Text(stringResource(R.string.retry_send))
                                                 }
                                             }
                                             if (attempt == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 if (paired != null) {
                                                     TextButton({ choices = choices + (purchase.id to null) },
-                                                        Modifier.heightIn(min = 48.dp), enabled = !busy) { Text("Снять выбор") }
+                                                        Modifier.heightIn(min = 48.dp), enabled = !busy) { Text(stringResource(R.string.clear_selection)) }
                                                 }
                                                 TextButton({ hide(purchase.id) }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
-                                                    Text("Убрать покупку")
+                                                    Text(stringResource(R.string.remove_purchase))
                                                 }
                                             }
                                         }
@@ -499,8 +504,8 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                         }
 
                         if (unpaired.isNotEmpty()) {
-                            SectionTitle("Строки без пары", unpaired.size.toString())
-                            Hint("Выбранные строки будут записаны без категории.")
+                            SectionTitle(stringResource(R.string.unmatched_rows), unpaired.size.toString())
+                            Hint(stringResource(R.string.selected_without_category))
                             SettingsGroup {
                                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -511,15 +516,15 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                                 checkedRows = if (allSelected) emptySet() else selectableRows.mapTo(mutableSetOf()) { it.id }
                                             }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
                                                 Text(when {
-                                                    allSelected -> "Снять выбор"
-                                                    selectedAccount == null -> "Выбрать все"
-                                                    else -> "Выбрать все без дублей"
+                                                    allSelected -> stringResource(R.string.clear_selection)
+                                                    selectedAccount == null -> stringResource(R.string.select_all)
+                                                    else -> stringResource(R.string.select_without_duplicates)
                                                 })
                                             }
                                             if (selectedRows.isNotEmpty()) {
                                                 TextButton({ hide(*selectedRows.map { it.id }.toTypedArray()) },
                                                     Modifier.heightIn(min = 48.dp), enabled = !busy) {
-                                                    Text("Убрать выбранные")
+                                                    Text(stringResource(R.string.remove_selected))
                                                 }
                                             }
                                         }
@@ -532,7 +537,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                                 checkedRows = if (row.id in checkedRows) checkedRows - row.id else checkedRows + row.id
                                             }
                                         } else {
-                                            SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, row.debitLabel(), "Проверить дубль",
+                                            SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, row.debitLabel(), stringResource(R.string.check_duplicate),
                                                 expanded = reviewDuplicateRow == row.id) {
                                                 reviewDuplicateRow = if (reviewDuplicateRow == row.id) null else row.id
                                             }
@@ -542,32 +547,32 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                         }
                                     }
                                     if (unpairedLimit < unpaired.size) {
-                                        TextButton({ unpairedLimit += 10 }, Modifier.heightIn(min = 48.dp)) { Text("Ещё строки") }
+                                        TextButton({ unpairedLimit += 10 }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.more_rows)) }
                                     }
                                 }
                             }
                         }
                     }
                     FreedomTab.Sent -> {
-                        if (visibleSent.isEmpty()) Hint("В этом периоде ничего не отправлено.")
+                        if (visibleSent.isEmpty()) Hint(stringResource(R.string.nothing_sent))
                         else SettingsGroup {
                             visibleSent.forEachIndexed { index, row ->
                                 if (index > 0) SettingsLine()
                                 Column(Modifier.padding(16.dp)) {
                                     Text(row.debitLabel())
-                                    Hint("Строка выписки № ${row.reference}")
+                                    Hint(stringResource(R.string.statement_reference, row.reference))
                                 }
                             }
                         }
                     }
                     FreedomTab.Removed -> {
-                        if (hiddenCount == 0) Hint("В этом периоде ничего не убрано.")
+                        if (hiddenCount == 0) Hint(stringResource(R.string.nothing_removed))
                         else SettingsGroup {
-                            val removed = hiddenPurchases.map { it.id to it.merchant.ifBlank { "Списание без уведомления" } } +
+                            val removed = hiddenPurchases.map { it.id to it.merchant.ifBlank { stringResource(R.string.debit_without_notification) } } +
                                 hiddenStatements.map { it.id to it.debitLabel() }
                             removed.forEachIndexed { index, (id, label) ->
                                 if (index > 0) SettingsLine()
-                                SettingsLink(Icons.Outlined.History, label, "Вернуть в сверку") {
+                                SettingsLink(Icons.Outlined.History, label, stringResource(R.string.return_to_review)) {
                                     if (!busy) {
                                         inbox.restore(id)
                                         hidden = inbox.hiddenIds()
@@ -588,12 +593,12 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                         Button({ if (selectedAccount == null) connectionOpen = true else send(toSend) },
                             Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy && !importing) {
                         Text(when {
-                            !hasToken -> "Подключить Дзен-мани"
-                            selectedAccount == null -> "Выбрать счёт для записи"
-                            else -> "Записать в Дзен-мани · ${toSend.size}"
+                            !hasToken -> stringResource(R.string.connect_zenmoney)
+                            selectedAccount == null -> stringResource(R.string.choose_recording_account)
+                            else -> stringResource(R.string.save_to_zenmoney_count, toSend.size)
                         })
                         }
-                        if (selectedAccount != null && noCategory > 0) Hint("Без категории: $noCategory")
+                        if (selectedAccount != null && noCategory > 0) Hint(stringResource(R.string.uncategorized_count, noCategory))
                     }
                 }
             }
@@ -610,19 +615,19 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
         ModalBottomSheet(onDismissRequest = { periodOpen = false }, containerColor = colors.background) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle("Период сверки")
+                SectionTitle(stringResource(R.string.review_period))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("Все даты", startDay == null) { selectPeriod(null, null) }
-                    Pill("Этот месяц", startDay == today.withDayOfMonth(1).toEpochDay() &&
+                    Pill(stringResource(R.string.all_dates), startDay == null) { selectPeriod(null, null) }
+                    Pill(stringResource(R.string.this_month), startDay == today.withDayOfMonth(1).toEpochDay() &&
                         endDay == today.toEpochDay()) { selectPeriod(today.withDayOfMonth(1), today) }
                     val previous = java.time.YearMonth.from(today).minusMonths(1)
-                    Pill("Прошлый месяц", startDay == previous.atDay(1).toEpochDay() &&
+                    Pill(stringResource(R.string.last_month), startDay == previous.atDay(1).toEpochDay() &&
                         endDay == previous.atEndOfMonth().toEpochDay()) {
                         selectPeriod(previous.atDay(1), previous.atEndOfMonth())
                     }
                 }
                 DepositPeriodRow(startDay?.let(LocalDate::ofEpochDay), endDay?.let(LocalDate::ofEpochDay), today,
-                    title = "Выбрать диапазон", startLabel = "Начало", endLabel = "Конец", allowSameDay = true,
+                    title = stringResource(R.string.choose_range), startLabel = stringResource(R.string.freedom_range_start), endLabel = stringResource(R.string.freedom_range_end), allowSameDay = true,
                     onChange = ::selectPeriod)
             }
         }
@@ -635,10 +640,10 @@ private enum class FreedomTab { Review, Sent, Removed }
 internal fun FreedomCategoryControl(choice: FreedomCategoryChoice, categories: Map<String, String>, enabled: Boolean,
     select: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val label = choice.id?.let(categories::get) ?: "Без категории"
+    val label = choice.id?.let(categories::get) ?: stringResource(R.string.uncategorized)
     Box {
         Column {
-            Hint("Категория в Дзен-мани")
+            Hint(stringResource(R.string.zen_category))
             if (enabled && categories.isNotEmpty()) {
                 TextButton({ open = true }, Modifier.heightIn(min = 48.dp)) {
                     Text(label)
@@ -648,10 +653,10 @@ internal fun FreedomCategoryControl(choice: FreedomCategoryChoice, categories: M
             } else {
                 Text(label, Modifier.padding(top = 4.dp, bottom = 8.dp))
             }
-            if (choice.source == FreedomCategorySource.History) Hint("По истории этого магазина")
+            if (choice.source == FreedomCategorySource.History) Hint(stringResource(R.string.merchant_history))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Без категории") }, onClick = { select(null); open = false })
+            DropdownMenuItem(text = { Text(stringResource(R.string.uncategorized)) }, onClick = { select(null); open = false })
             categories.entries.sortedBy { it.value.lowercase() }.forEach { (id, title) ->
                 DropdownMenuItem(text = { Text(title) }, onClick = { select(id); open = false })
             }
@@ -675,7 +680,7 @@ private fun DebitChoice(row: FreedomStatementDebit, selected: Boolean, single: B
             }
         }
         if (remove != null) IconButton(remove, Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), enabled = enabled) {
-            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Убрать строку выписки")
+            Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.remove_statement_row))
         }
     }
 }
@@ -685,20 +690,20 @@ private fun FreedomStatementDebit.debitLabel() = "${amount.formatted()} $currenc
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DuplicateActions(matches: List<FreedomDuplicate>, enabled: Boolean, keep: () -> Unit, send: () -> Unit) {
-    Hint(if (matches.size == 1 && matches.first().corroborated) "Совпадение в Дзен-мани" else "Возможный дубль в Дзен-мани")
+    Hint(if (matches.size == 1 && matches.first().corroborated) stringResource(R.string.zen_match) else stringResource(R.string.zen_possible_duplicate))
     matches.take(3).forEach { match ->
         val expense = match.expense
-        Text(listOf(expense.date.label("d MMMM yyyy"), expense.merchant.ifBlank { "Без получателя" }).joinToString(" · "))
+        Text(listOf(expense.date.label("d MMMM yyyy"), expense.merchant.ifBlank { stringResource(R.string.no_payee) }).joinToString(" · "))
     }
-    if (matches.size > 3) Hint("Других совпадений: ${matches.size - 3}")
+    if (matches.size > 3) Hint(stringResource(R.string.other_matches, matches.size - 3))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(keep, Modifier.heightIn(min = 48.dp), enabled = enabled) { Text("Уже записано") }
-        TextButton(send, Modifier.heightIn(min = 48.dp), enabled = enabled) { Text("Записать отдельно") }
+        FilledTonalButton(keep, Modifier.heightIn(min = 48.dp), enabled = enabled) { Text(stringResource(R.string.already_recorded)) }
+        TextButton(send, Modifier.heightIn(min = 48.dp), enabled = enabled) { Text(stringResource(R.string.save_separately)) }
     }
 }
 
-private fun freedomError(error: Exception): String = when (error) {
-    is FreedomSyncError -> error.message.orEmpty()
-    is java.io.IOException -> "Не удалось связаться с Дзен-мани. Проверь соединение и повтори."
-    else -> "Не удалось обработать ответ Дзен-мани. Повтори попытку."
+private fun freedomError(resources: Resources, error: Exception): String = when (error) {
+    is FreedomSyncError -> resources.getString(error.messageResource, *error.messageArgs)
+    is java.io.IOException -> resources.getString(R.string.zen_connection_failed)
+    else -> resources.getString(R.string.zen_response_failed)
 }

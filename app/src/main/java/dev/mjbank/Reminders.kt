@@ -22,7 +22,7 @@ internal object ReminderDelivery {
 
     fun createChannel(context: Context) {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Окончание вкладов", NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(CHANNEL, context.getString(R.string.maturities_channel), NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE },
         )
     }
@@ -77,18 +77,18 @@ internal object ReminderDelivery {
                 val due = pending(portfolio, deposit, now, zone).filter { it.at <= now }
                 if (due.isNotEmpty()) {
                     val public = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                        .setContentTitle("Предстоит закрытие вклада").build()
+                        .setContentTitle(context.getString(R.string.upcoming_deposit_closure)).build()
                     val open = PendingIntent.getActivity(context, 0,
                         Intent(context, MainActivity::class.java).setAction(OPEN_DEPOSIT)
                             .setData(Uri.parse("mjbank://deposit/${deposit.id}"))
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                     val title = when (deposit.terms.due) {
-                        today -> "Вклад заканчивается сегодня"
-                        today.plusDays(1) -> "Вклад заканчивается завтра"
-                        else -> "Приближается закрытие вклада"
+                        today -> context.getString(R.string.deposit_matures_today)
+                        today.plusDays(1) -> context.getString(R.string.deposit_matures_tomorrow)
+                        else -> context.getString(R.string.deposit_matures_soon)
                     }
-                    val description = "${deposit.bank.name} · «${deposit.name}». Дата окончания — ${deposit.terms.due.label()}"
+                    val description = context.getString(R.string.maturity_notification_body, deposit.bank.name, deposit.name, deposit.terms.due.label())
                     val notification = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)
                         .setContentTitle(title).setContentText(description)
                         .setStyle(Notification.BigTextStyle().bigText(description))

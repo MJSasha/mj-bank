@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -39,7 +40,7 @@ internal val colors @Composable get() = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (back == null) Wordmark() else {
-            IconButton(back, Modifier.offset(x = (-8).dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Назад") }
+            IconButton(back, Modifier.offset(x = (-8).dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
             Text(title, style = MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.weight(1f))
