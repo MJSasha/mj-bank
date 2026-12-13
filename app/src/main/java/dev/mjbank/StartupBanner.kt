@@ -5,6 +5,7 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.os.Build
 import android.view.ViewTreeObserver
+import android.view.animation.LinearInterpolator
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -47,24 +48,35 @@ fun Activity.coldStartupWindow(restored: Boolean): State<Boolean>? {
     val ready = mutableStateOf(Build.VERSION.SDK_INT < 31)
     if (Build.VERSION.SDK_INT >= 31) {
         val decor = window.decorView
-        lateinit var focusListener: ViewTreeObserver.OnWindowFocusChangeListener
-        fun reveal() {
-            ready.value = true
-            val observer = decor.viewTreeObserver
-            if (observer.isAlive) observer.removeOnWindowFocusChangeListener(focusListener)
-        }
-        focusListener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
-            if (focused) decor.postOnAnimation { if (!ready.value) reveal() }
+        val startAnimation = Runnable { ready.value = true }
+        val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
+            if (focused && !ready.value) {
+                decor.postOnAnimationDelayed(startAnimation, SplashHandoffMillis)
+            } else {
+                decor.removeCallbacks(startAnimation)
+            }
         }
         decor.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
         splashScreen.setOnExitAnimationListener { cover ->
-            cover.remove()
-            reveal()
+            val observer = decor.viewTreeObserver
+            if (observer.isAlive) observer.removeOnWindowFocusChangeListener(focusListener)
+            decor.removeCallbacks(startAnimation)
+            if (ready.value) {
+                cover.remove()
+            } else {
+                // The first Compose frame holds the assembled mark while the native cover fades.
+                cover.animate().alpha(0f).setDuration(SplashHandoffMillis)
+                    .setInterpolator(LinearInterpolator()).withEndAction {
+                        cover.remove()
+                        startAnimation.run()
+                    }.start()
+            }
         }
     }
     return ready
 }
 
+private const val SplashHandoffMillis = 120L
 private const val EntranceMillis = 700
 private const val RevealMillis = 400
 private const val LightBarsProgress = .77f

@@ -1,6 +1,7 @@
 package dev.mjbank
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.assertEquals
@@ -69,7 +70,8 @@ class BankFlowTest {
 
         app.onNode(hasText("Первый договор") and hasText(amount("450000.10") + " ₽")).performScrollTo().performClick()
         app.onNodeWithText(text(R.string.mark_closed)).performScrollTo().performClick()
-        app.onNodeWithText(text(R.string.actual_date)).performClick()
+        app.onNodeWithText(text(R.string.actual_date)).performSemanticsAction(SemanticsActions.OnClick)
+        app.waitUntil(4_000) { app.onAllNodesWithText(text(R.string.closing_date)).fetchSemanticsNodes().isNotEmpty() }
         app.onNodeWithText(text(R.string.closing_date)).assertIsDisplayed()
         app.onNodeWithContentDescription(text(R.string.next_month)).assertIsNotEnabled()
         app.onNodeWithText(text(R.string.done)).performClick()
@@ -94,8 +96,10 @@ class BankFlowTest {
         app.onNodeWithText(text(R.string.amount)).performScrollTo().performTextInput(amount)
         app.onNodeWithText(text(R.string.annual_rate_field)).performScrollTo().performTextInput(if (first) "10,5" else "0")
         val today = LocalDate.now()
-        app.onNodeWithText(text(R.string.deposit_period)).performScrollTo().performClick()
-        app.onAllNodesWithText(text(R.string.deposit_period)).filter(hasAnyAncestor(isDialog())).onFirst().assertIsDisplayed()
+        app.onNodeWithText(text(R.string.deposit_period)).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        val periodDialog = app.onAllNodesWithText(text(R.string.deposit_period)).filter(hasAnyAncestor(isDialog()))
+        app.waitUntil(4_000) { periodDialog.fetchSemanticsNodes().isNotEmpty() }
+        periodDialog.onFirst().assertIsDisplayed()
         app.onNodeWithContentDescription("${today.label("d MMMM yyyy")}${text(R.string.today_suffix)}").performScrollTo().performClick()
         val due = if (first) today.plusMonths(1).withDayOfMonth(15) else today.plusDays(1)
         if (first) {
