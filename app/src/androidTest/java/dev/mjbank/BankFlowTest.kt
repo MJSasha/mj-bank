@@ -154,6 +154,8 @@ class BankFlowTest {
         app.onNodeWithText(text(R.string.done)).performClick()
         app.onNodeWithText(text(R.string.interest_forecast)).assertExists()
         app.onNodeWithText(text(R.string.save_deposit)).performClick()
-        app.onNodeWithText(name).assertIsDisplayed()
+        val savedHeading = hasText(name) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        app.waitUntil(8_000) { app.onAllNodes(savedHeading).fetchSemanticsNodes().isNotEmpty() }
+        app.onNode(savedHeading).performScrollTo().assertIsDisplayed()
     }
 }
