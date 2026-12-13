@@ -34,7 +34,7 @@ internal fun ZenmoneyDisabledScreen(openSettings: () -> Unit) {
         Header()
         PageBody(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 620.dp)) {
             Heading(stringResource(R.string.review_debits))
-            Hint(stringResource(R.string.zenmoney_sync_disabled))
+            SyncEmptyState(stringResource(R.string.zenmoney_sync_disabled))
             Button(openSettings, Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.connection_settings))
             }

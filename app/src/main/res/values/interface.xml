@@ -159,7 +159,6 @@
     <string name="payout_at_maturity">"В конце срока"</string>
     <string name="payout_compounded">"С капитализацией"</string>
     <string name="payout_monthly">"Ежемесячно"</string>
-    <string name="period_all_dates">"Период: все даты"</string>
     <string name="positive_amount">"Введите сумму больше нуля"</string>
     <string name="previous_month">"Предыдущий месяц"</string>
     <string name="purchase_amount">"Покупка на %1$s"</string>
@@ -244,12 +243,12 @@
     <string name="with_auto_renew">"С автопродлением"</string>
     <string name="without_auto_renew">"Без автопродления"</string>
     <string name="year">"Год"</string>
-    <string name="zen_account">"%1$s · Дзен-мани"</string>
     <string name="zen_category">"Категория в Дзен-мани"</string>
     <string name="zen_connection_failed">"Не удалось связаться с Дзен-мани. Проверь соединение и повтори."</string>
     <string name="zen_connection_required">"Подключи Дзен-мани."</string>
     <string name="zen_http_error">"Дзен-мани вернул ошибку %1$d. Повтори попытку."</string>
     <string name="zen_match">"Совпадение в Дзен-мани"</string>
+    <string name="zen_not_connected">"Не подключено"</string>
     <string name="zen_possible_duplicate">"Возможный дубль в Дзен-мани"</string>
     <string name="zen_response_failed">"Не удалось обработать ответ Дзен-мани. Повтори попытку."</string>
     <string name="zen_review_count">"Нужно сверить с Дзен-мани: %1$d"</string>

@@ -10,26 +10,35 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -284,67 +293,81 @@ internal fun FreedomScreen(
     val hiddenPurchases = purchases.filter { it.id in hidden && inPeriod(it.date) }
     val hiddenStatements = statement.filter { it.id in hidden && inPeriod(it.date) }
     val hiddenCount = hiddenPurchases.size + hiddenStatements.size
-    val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    val from = startDay?.let(LocalDate::ofEpochDay)
+    val until = endDay?.let(LocalDate::ofEpochDay)
+    val period = when {
+        from == null || until == null -> stringResource(R.string.all_dates)
+        from == until -> from.label("d MMMM yyyy")
+        else -> "${from.label("dd.MM.yyyy")} — ${until.label("dd.MM.yyyy")}"
+    }
 
     Column(Modifier.fillMaxSize()) {
-        Header {
-            IconButton(openSettings, enabled = !busy && !importing) { Icon(Icons.Outlined.Settings, stringResource(R.string.connection_settings)) }
-        }
+        Header()
         key(tab) {
             PageBody(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 620.dp)) {
                 Heading(stringResource(R.string.review_debits))
-                if (selectedAccount != null) {
-                    Hint(stringResource(R.string.zen_account, selectedAccount.name))
-                } else if (tab != FreedomTab.Review || toSend.isEmpty()) {
-                    TextButton(openSettings, Modifier.heightIn(min = 48.dp), enabled = !busy && !importing) {
-                        Text(when {
-                            !hasToken -> stringResource(R.string.connect_zenmoney)
-                            busy -> stringResource(R.string.loading_accounts)
-                            else -> stringResource(R.string.check_connection)
-                        })
-                    }
+                SettingsGroup {
+                    SettingsLink(
+                        Icons.Outlined.AccountBalanceWallet,
+                        stringResource(R.string.zenmoney),
+                        selectedAccount?.let { "${it.name} · ${it.currency}" } ?: stringResource(when {
+                            !hasToken -> R.string.zen_not_connected
+                            busy -> R.string.loading_accounts
+                            else -> R.string.check_connection
+                        }),
+                        enabled = !busy && !importing,
+                        action = openSettings,
+                    )
                 }
                 if (!hasAccess && selectedAccount != null) {
                     TextButton(openSettings, Modifier.heightIn(min = 48.dp), enabled = !busy && !importing) {
                         Text(stringResource(R.string.enable_notification_capture))
                     }
                 }
-                if (tab == FreedomTab.Review) {
-                    val openFile = { picker.launch(arrayOf("application/pdf")) }
-                    val label = if (importing) stringResource(R.string.reading_statement) else stringResource(R.string.load_pdf)
-                    if (toSend.isEmpty()) {
-                        Button(openFile, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy && !importing) {
-                            Text(label)
-                        }
-                    } else {
-                        OutlinedButton(openFile, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy && !importing) {
-                            Text(label)
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val actionPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    if (tab == FreedomTab.Review) {
+                        val openFile = { picker.launch(arrayOf("application/pdf")) }
+                        val label = stringResource(if (importing) R.string.reading_statement else R.string.load_pdf)
+                        if (visiblePurchases.isEmpty() && unpaired.isEmpty()) {
+                            Button(openFile, Modifier.heightIn(min = 48.dp), enabled = !busy && !importing, contentPadding = actionPadding) {
+                                SyncActionLabel(Icons.Outlined.UploadFile, label)
+                            }
+                        } else {
+                            OutlinedButton(openFile, Modifier.heightIn(min = 48.dp), enabled = !busy && !importing, contentPadding = actionPadding) {
+                                SyncActionLabel(Icons.Outlined.UploadFile, label)
+                            }
                         }
                     }
+                    OutlinedButton({ periodOpen = true }, Modifier.heightIn(min = 48.dp), contentPadding = actionPadding) {
+                        SyncActionLabel(Icons.Outlined.CalendarMonth, period)
+                    }
                 }
-                val from = startDay?.let(LocalDate::ofEpochDay)
-                val until = endDay?.let(LocalDate::ofEpochDay)
-                TextButton({ periodOpen = true }, Modifier.heightIn(min = 48.dp)) {
-                    Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (from == null || until == null) stringResource(R.string.period_all_dates)
-                        else if (from == until) from.label("d MMMM yyyy")
-                        else "${from.label("dd.MM.yyyy")} — ${until.label("dd.MM.yyyy")}")
+
+                PrimaryScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 0.dp, containerColor = colors.background) {
+                    val titles = listOf(
+                        stringResource(R.string.review_count, visiblePurchases.size + unpaired.size),
+                        stringResource(R.string.sent_count, visibleSent.size),
+                        stringResource(R.string.removed_count, hiddenCount),
+                    )
+                    FreedomTab.entries.forEach { target ->
+                        Tab(selected = tab == target, onClick = { tab = target }, text = { Text(titles[target.ordinal]) },
+                            unselectedContentColor = colors.onSurfaceVariant)
+                    }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill(stringResource(R.string.review_count, visiblePurchases.size + unpaired.size), tab == FreedomTab.Review) { tab = FreedomTab.Review }
-                    Pill(stringResource(R.string.sent_count, visibleSent.size), tab == FreedomTab.Sent) { tab = FreedomTab.Sent }
-                    Pill(stringResource(R.string.removed_count, hiddenCount), tab == FreedomTab.Removed) { tab = FreedomTab.Removed }
-                }
-                info?.let { Text(it, status, color = colors.onSurfaceVariant) }
-                error?.let { Text(it, status, color = colors.error) }
+
+                info?.let { SyncNotice(it) }
+                error?.let { SyncNotice(it, error = true) }
 
                 when (tab) {
                     FreedomTab.Review -> {
                         if (visiblePurchases.isEmpty() && unpaired.isEmpty()) {
                             val emptyTitle = if (visibleSent.isNotEmpty()) stringResource(R.string.review_complete) else stringResource(R.string.nothing_to_review)
-                            SectionTitle(emptyTitle)
-                            Hint(stringResource(R.string.choose_statement_or_period))
+                            SyncEmptyState(emptyTitle, stringResource(R.string.choose_statement_or_period))
                         }
                         if (visiblePurchases.isNotEmpty()) {
                             SectionTitle(stringResource(R.string.purchases))
@@ -360,8 +383,10 @@ internal fun FreedomScreen(
                                     val categoryName = category.id?.let { accounts?.expenseCategories?.get(it) }
                                     val debit = matchedRow?.let { "${it.amount.formatted()} ${it.currency}" }
                                     val original = "${purchase.original.value.formatted()} ${purchase.original.currency}"
-                                    SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, purchase.merchant.ifBlank { stringResource(R.string.debit_without_notification) },
-                                        listOfNotNull(debit ?: original, purchase.date.label(), when {
+                                    SyncPurchaseRow(
+                                        purchase.merchant.ifBlank { stringResource(R.string.debit_without_notification) },
+                                        debit ?: original,
+                                        listOfNotNull(purchase.date.label(), when {
                                             matches.isNotEmpty() -> stringResource(R.string.check_duplicate)
                                             purchase.attempt != null -> stringResource(R.string.retry_send)
                                             matchedRow == null -> stringResource(R.string.choose_debit)
@@ -484,19 +509,19 @@ internal fun FreedomScreen(
                         }
                     }
                     FreedomTab.Sent -> {
-                        if (visibleSent.isEmpty()) Hint(stringResource(R.string.nothing_sent))
+                        if (visibleSent.isEmpty()) SyncEmptyState(stringResource(R.string.nothing_sent))
                         else SettingsGroup {
                             visibleSent.forEachIndexed { index, row ->
                                 if (index > 0) SettingsLine()
                                 Column(Modifier.padding(16.dp)) {
-                                    Text(row.debitLabel())
-                                    Hint(stringResource(R.string.statement_reference, row.reference))
+                                    SyncAmount("${row.amount.formatted()} ${row.currency}")
+                                    Hint("${row.date.label("d MMMM yyyy")} · ${stringResource(R.string.statement_reference, row.reference)}")
                                 }
                             }
                         }
                     }
                     FreedomTab.Removed -> {
-                        if (hiddenCount == 0) Hint(stringResource(R.string.nothing_removed))
+                        if (hiddenCount == 0) SyncEmptyState(stringResource(R.string.nothing_removed))
                         else SettingsGroup {
                             val removed = hiddenPurchases.map { it.id to it.merchant.ifBlank { stringResource(R.string.debit_without_notification) } } +
                                 hiddenStatements.map { it.id to it.debitLabel() }
@@ -516,17 +541,18 @@ internal fun FreedomScreen(
         }
         if (tab == FreedomTab.Review && toSend.isNotEmpty()) {
             Surface(Modifier.fillMaxWidth(), color = colors.surface) {
-                Box(contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    HorizontalDivider(color = colors.outlineVariant)
                     Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         val noCategory = toSend.count { (purchase, _) -> categoryFor(purchase).id == null }
                         Button({ if (selectedAccount == null) openSettings() else send(toSend) },
                             Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy && !importing) {
-                        Text(when {
-                            !hasToken -> stringResource(R.string.connect_zenmoney)
-                            selectedAccount == null -> stringResource(R.string.choose_recording_account)
-                            else -> stringResource(R.string.save_to_zenmoney_count, toSend.size)
-                        })
+                            Text(when {
+                                !hasToken -> stringResource(R.string.connect_zenmoney)
+                                selectedAccount == null -> stringResource(R.string.choose_recording_account)
+                                else -> stringResource(R.string.save_to_zenmoney_count, toSend.size)
+                            })
                         }
                         if (selectedAccount != null && noCategory > 0) Hint(stringResource(R.string.uncategorized_count, noCategory))
                     }
@@ -560,6 +586,68 @@ internal fun FreedomScreen(
                     title = stringResource(R.string.choose_range), startLabel = stringResource(R.string.freedom_range_start), endLabel = stringResource(R.string.freedom_range_end), allowSameDay = true,
                     onChange = ::selectPeriod)
             }
+        }
+    }
+}
+
+@Composable
+private fun SyncActionLabel(icon: ImageVector, label: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(18.dp))
+        Text(label)
+    }
+}
+
+@Composable
+internal fun SyncEmptyState(title: String, description: String? = null) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(Modifier.size(44.dp), shape = CircleShape, color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Outlined.ReceiptLong, null, Modifier.size(22.dp))
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (description != null) Hint(description)
+        }
+    }
+}
+
+@Composable
+private fun SyncNotice(message: String, error: Boolean = false) {
+    Surface(
+        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        shape = MaterialTheme.shapes.medium,
+        color = if (error) colors.errorContainer else colors.secondaryContainer,
+        contentColor = if (error) colors.onErrorContainer else colors.onSecondaryContainer,
+    ) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(if (error) Icons.Outlined.ErrorOutline else Icons.Outlined.Info, null, Modifier.size(20.dp))
+            Text(message, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun SyncAmount(text: String, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Start) {
+    Text(text, modifier, style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+        fontWeight = FontWeight.SemiBold, textAlign = align)
+}
+
+@Composable
+private fun SyncPurchaseRow(title: String, amount: String, detail: String, expanded: Boolean, toggle: () -> Unit) {
+    Surface(onClick = toggle, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).heightIn(min = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    SyncAmount(amount, Modifier.weight(.62f), TextAlign.End)
+                }
+                Hint(detail)
+            }
+            Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null,
+                Modifier.size(20.dp), tint = colors.onSurfaceVariant)
         }
     }
 }
@@ -616,7 +704,7 @@ private fun DebitChoice(row: FreedomStatementDebit, selected: Boolean, single: B
             if (single) RadioButton(selected, onClick = null, enabled = enabled)
             else Checkbox(selected, onCheckedChange = null, enabled = enabled)
             Column {
-                Text("${row.amount.formatted()} ${row.currency}")
+                SyncAmount("${row.amount.formatted()} ${row.currency}")
                 Hint(listOfNotNull(row.date.label("d MMMM yyyy"), row.merchant, "№ ${row.reference}").joinToString(" · "))
             }
         }

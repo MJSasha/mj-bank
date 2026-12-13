@@ -159,7 +159,6 @@
     <string name="payout_at_maturity">"At maturity"</string>
     <string name="payout_compounded">"Compounded"</string>
     <string name="payout_monthly">"Monthly"</string>
-    <string name="period_all_dates">"Period: all dates"</string>
     <string name="positive_amount">"Enter an amount greater than zero"</string>
     <string name="previous_month">"Previous month"</string>
     <string name="purchase_amount">"Purchase of %1$s"</string>
@@ -244,12 +243,12 @@
     <string name="with_auto_renew">"With auto-renewal"</string>
     <string name="without_auto_renew">"Without auto-renewal"</string>
     <string name="year">"Year"</string>
-    <string name="zen_account">"%1$s · Zenmoney"</string>
     <string name="zen_category">"Zenmoney category"</string>
     <string name="zen_connection_failed">"Couldn't connect to Zenmoney. Check your connection and try again."</string>
     <string name="zen_connection_required">"Connect to Zenmoney."</string>
     <string name="zen_http_error">"Zenmoney returned error %1$d. Try again."</string>
     <string name="zen_match">"Match in Zenmoney"</string>
+    <string name="zen_not_connected">"Not connected"</string>
     <string name="zen_possible_duplicate">"Possible duplicate in Zenmoney"</string>
     <string name="zen_response_failed">"Couldn't process the Zenmoney response. Try again."</string>
     <string name="zen_review_count">"Check against Zenmoney: %1$d"</string>

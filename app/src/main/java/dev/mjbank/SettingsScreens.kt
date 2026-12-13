@@ -99,8 +99,9 @@ internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun SettingsLink(icon: ImageVector, title: String, subtitle: String, expanded: Boolean? = null, action: () -> Unit) {
-    Surface(onClick = action, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
+internal fun SettingsLink(icon: ImageVector, title: String, subtitle: String, expanded: Boolean? = null,
+    enabled: Boolean = true, action: () -> Unit) {
+    Surface(onClick = action, enabled = enabled, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
