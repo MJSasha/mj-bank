@@ -4,9 +4,9 @@
 
 Android-приложение для учёта вкладов в нескольких банках. Хранит договоры на устройстве, показывает капитал по валютам и напоминает о сроке закрытия. Раздел поиска доступен с первого запуска и сравнивает продукты банков России, Казахстана и Сербии.
 
-[![Скачать APK](https://img.shields.io/badge/Скачать-MJBank.apk-254E8E)](https://github.com/MJSasha/jm-bank/releases/latest/download/MJBank.apk)
+[![Скачать APK](https://img.shields.io/badge/Скачать-MJBank.apk-254E8E)](https://github.com/MJSasha/mj-bank/releases/latest/download/MJBank.apk)
 
-[Wiki](https://github.com/MJSasha/jm-bank/wiki) · [Инструкция в репозитории](docs/wiki/Home.md) · [Изменения](CHANGELOG.md)
+[Wiki](https://github.com/MJSasha/mj-bank/wiki) · [Инструкция в репозитории](docs/wiki/Home.md) · [Изменения](CHANGELOG.md)
 
 ![Портфель вкладов, карточка договора и расписание напоминаний](design/portfolio.png)
 

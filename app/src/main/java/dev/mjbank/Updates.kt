@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal const val REPOSITORY="MJSasha/jm-bank"
+internal const val REPOSITORY="MJSasha/mj-bank"
 private class HttpFailure(val status: Int) : IOException("HTTP $status")
 private const val MAX_APK=150L*1024*1024
 data class AppUpdate(val versionCode:Long,val versionName:String,val packageName:String,val apkUrl:String,val sha256:String,val size:Long,val releaseUrl:String,val manifest:String)

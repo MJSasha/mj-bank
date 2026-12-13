@@ -4,7 +4,7 @@ set -euo pipefail
 bundle="${1:?Path to release bundle}"
 scripts/verify-release.sh "$bundle"
 tag="$(python3 scripts/release.py check-previous "$bundle")"
-remote="${GITHUB_REPOSITORY:-MJSasha/jm-bank}"
+remote="${GITHUB_REPOSITORY:-MJSasha/mj-bank}"
 # Checking the ref also protects tags with no published release.
 if git ls-remote --exit-code "https://github.com/$remote.git" "refs/tags/$tag" >/dev/null; then
   echo "Tag $tag already exists" >&2

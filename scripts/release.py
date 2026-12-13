@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-REPOSITORY = "MJSasha/jm-bank"
+REPOSITORY = "MJSasha/mj-bank"
 VERSION = re.compile(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})")
 
 
