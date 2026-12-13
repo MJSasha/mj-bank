@@ -1,1 +1,7 @@
 /.codegraph/
+.gradle/
+.kotlin/
+**/build/
+local.properties
+*.jks
+*.keystore

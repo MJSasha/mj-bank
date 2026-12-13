@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" role="img" aria-label="Тематический знак MJ Bank">
+  <g transform="translate(54 54) scale(.88) translate(-54 -54)" fill="currentColor">
+    <path d="M38 26q1-6 7-5l34 9q6 2 5 8l-3 11-3-13q-2-7-10-6l-30 5z"/>
+    <path fill-rule="evenodd" transform="rotate(-10 51 51)" d="M30 34h42q7 0 7 7v21q0 7-7 7H30q-7 0-7-7V41q0-7 7-7Zm21 7.5a8 10 0 1 0 .01 0z"/>
+    <path fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" d="M46 84l2-7 3 4 4-4-1 7m8-7-1 4q-1 4-4 3"/>
+  </g>
+</svg>

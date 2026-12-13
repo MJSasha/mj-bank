@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" role="img" aria-labelledby="title">
+  <title id="title">MJ Bank — две купюры и подпись MJ</title>
+  <defs>
+    <linearGradient id="rearInk" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#9ce6ff"/><stop offset="1" stop-color="#357fed"/></linearGradient>
+    <linearGradient id="frontInk" x2=".8" y2="1"><stop stop-color="#a9caff"/><stop offset=".6" stop-color="#6d9eff"/><stop offset="1" stop-color="#4d71df"/></linearGradient>
+  </defs>
+  <path fill="#1e222d" d="M0 0h108v108H0z"/>
+  <g transform="translate(54 54) scale(.88) translate(-54 -54)">
+    <g id="rear"><rect x="36" y="23" width="46" height="31" rx="6" transform="rotate(14 59 38.5)" fill="url(#rearInk)"/></g>
+    <g id="front" transform="rotate(-10 51 51)">
+      <rect x="23" y="34" width="56" height="35" rx="7" fill="url(#frontInk)"/>
+      <path d="M30 46v-3q0-3 3-3h5m26 23h5q3 0 3-3v-3" fill="none" stroke="#e6f3ff" stroke-width="2.3" stroke-linecap="round"/>
+      <ellipse cx="51" cy="51.5" rx="8" ry="10" fill="#f5f9ff"/>
+      <path d="M53 45l-4 13" stroke="#668ff3" stroke-width="2.7" stroke-linecap="round"/>
+    </g>
+    <path id="signature" fill="none" stroke="#b1bac8" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" d="M46,84 L48,77 L51,81 L55,77 L54,84 M62,77 L61,81 Q60,85 57,84"/>
+  </g>
+</svg>

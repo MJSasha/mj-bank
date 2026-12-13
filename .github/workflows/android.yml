@@ -1,0 +1,97 @@
+name: Android
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.release-scope.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+      - name: Determine release scope
+        id: release-scope
+        if: github.event_name == 'push'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          before="$BEFORE_SHA"
+          if ! git cat-file -e "$before^{commit}" 2>/dev/null; then
+            before="$(git hash-object -t tree /dev/null)"
+          fi
+          if ! git diff --quiet "$before" HEAD -- app gradle gradlew gradlew.bat settings.gradle.kts gradle.properties scripts .github/workflows; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          fi
+  phone:
+    uses: ./.github/workflows/android-runtime.yml
+  prepare:
+    needs: [checks, phone]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.checks.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    environment: signing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Prepare signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MJ_BANK_KEYSTORE_BASE64: ${{ secrets.MJ_BANK_KEYSTORE_BASE64 }}
+          MJ_BANK_STORE_PASSWORD: ${{ secrets.MJ_BANK_STORE_PASSWORD }}
+          MJ_BANK_KEY_ALIAS: ${{ secrets.MJ_BANK_KEY_ALIAS }}
+          MJ_BANK_KEY_PASSWORD: ${{ secrets.MJ_BANK_KEY_PASSWORD }}
+          MJ_BANK_CERT_SHA256: ${{ vars.MJ_BANK_CERT_SHA256 }}
+        run: scripts/prepare-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mj-bank-release
+          path: app/build/release-bundle/
+          if-no-files-found: error
+  publish:
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mj-bank-release
+          path: bundle/
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: build-tools;36.0.0
+      - name: Verify and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MJ_BANK_CERT_SHA256: ${{ vars.MJ_BANK_CERT_SHA256 }}
+        run: scripts/publish-release.sh bundle/

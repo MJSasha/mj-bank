@@ -1,0 +1,83 @@
+[
+  {
+    "bank": "rs-yettel",
+    "title": "Динарский вклад на год",
+    "currency": "RSD",
+    "months": 12,
+    "url": "https://www.yettelbank.rs/stanovnistvo/ponuda/stednja/orocena-dinarska-stednja-na-12-meseci/",
+    "conditions": "60 000–2 400 000 RSD. Нужны счёт Yettel и активное приложение. Досрочное закрытие — 1% годовых.",
+    "route": "Действующий клиент может перейти по ссылке банка в приложение. Новому клиенту сначала потребуется счёт.",
+    "online": true,
+    "client": true,
+    "rate": "5.20",
+    "rateKind": "NKS = EKS",
+    "verifiedAt": "2026-12-13T09:00:00Z",
+    "minimum": "60000",
+    "maximum": "2400000",
+    "payout": "В конце срока",
+    "appUrl": "https://online.yettelbank.rs/mobilelink/dashboard_page/banner_detail_page?bannerId=40ea0d11-837f-4b77-9efb-08de1560eba0"
+  },
+  {
+    "bank": "rs-aik",
+    "title": "Вклад с переводом зарплаты",
+    "currency": "RSD",
+    "months": 12,
+    "url": "https://www.aikbank.rs/stanovnistvo/stednja/orocena-stednja/",
+    "conditions": "Специальные условия при размещении до 31.12.2026. Нужно перевести зарплату в AikBank в течение 60 дней и получать её там весь срок вклада.",
+    "route": "На странице банка можно оставить заявку на связь. Возможность завершить оформление онлайн уточняет банк.",
+    "online": false,
+    "rate": "6.00",
+    "rateKind": "NKS = EKS",
+    "verifiedAt": "2026-12-13T09:00:00Z",
+    "validUntil": "2026-12-31",
+    "salary": true,
+    "payout": "В конце срока"
+  },
+  {
+    "bank": "rs-intesa",
+    "title": "Онлайн-вклад Intesa Mobi",
+    "url": "https://www.bancaintesa.rs/stanovnistvo.html/digitalno-bankarstvo/online-orocena-stednja.html",
+    "conditions": "Действующие условия уточняйте на сайте или в приложении банка.",
+    "route": "Intesa Mobi → каталог продуктов → сбережения. Подтверждение договора — в приложении банка.",
+    "online": true,
+    "client": true
+  },
+  {
+    "bank": "ru-tbank",
+    "title": "Вклад Т-Банка",
+    "currency": "RUB",
+    "url": "https://www.tbank.ru/savings/deposit/",
+    "conditions": "Итоговая ставка зависит от суммы, срока и условий пополнения. Банк рассчитывает её при оформлении.",
+    "route": "Откройте форму на странице продукта или раздел «Накопления» в приложении Т-Банка.",
+    "online": true
+  },
+  {
+    "bank": "ru-alfa",
+    "title": "Альфа-Вклад",
+    "url": "https://alfabank.ru/make-money/deposits/alfa/",
+    "conditions": "Ставка зависит от выбранного срока и условий вклада. Уточните доступные варианты в калькуляторе банка.",
+    "route": "Выберите условия на странице продукта и перейдите к оформлению в Альфа-Онлайн или приложении банка.",
+    "online": true,
+    "currency": "RUB"
+  },
+  {
+    "bank": "kz-kaspi",
+    "title": "Накопительный Kaspi Депозит",
+    "currency": "KZT",
+    "url": "https://kaspi.kz/savedeposit",
+    "conditions": "Проверьте сумму пополнения, день продления и условия досрочного снятия.",
+    "route": "На странице продукта нажмите «Открыть Накопительный Депозит». В Kaspi.kz путь начинается в разделе «Мой Банк».",
+    "online": true,
+    "client": true,
+    "payout": "Ежемесячно"
+  },
+  {
+    "bank": "kz-halyk",
+    "title": "Срочный вклад QORJIN",
+    "url": "https://halykbank.kz/knowledge_base/3426",
+    "conditions": "Банк публикует условия для разных сроков и валют. Для открытия онлайн нужно приложение Halyk.",
+    "route": "Halyk → Депозиты → Открыть депозит. Выберите условия и подтвердите договор в Halyk.",
+    "online": true,
+    "client": true
+  }
+]

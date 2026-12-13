@@ -1,0 +1,160 @@
+package dev.mjbank
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.math.BigDecimal
+import java.text.NumberFormat
+import java.text.Normalizer
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+internal val russian = Locale.forLanguageTag("ru")
+internal val countries = linkedMapOf("RU" to "Россия", "KZ" to "Казахстан", "RS" to "Сербия")
+internal val currencies = linkedMapOf("RUB" to "₽", "KZT" to "₸", "RSD" to "RSD", "EUR" to "€", "USD" to "$")
+internal val reminderLabels = linkedMapOf(7 to "За неделю", 3 to "За 3 дня", 1 to "За день", 0 to "В день окончания")
+internal val payouts = listOf("В конце срока", "Ежемесячно", "С капитализацией", "По договору")
+
+internal fun LocalDate.label(pattern: String = "d MMMM") = format(DateTimeFormatter.ofPattern(pattern, russian))
+internal fun BigDecimal.formatted() = NumberFormat.getNumberInstance(russian).apply {
+    maximumFractionDigits = 8
+}.format(this).replace('\u00a0', '\u202f')
+internal fun parseDecimal(text: String) = text.filterNot { it.isWhitespace() || Character.isSpaceChar(it) }
+    .replace(',', '.').takeIf { it.matches(Regex("[0-9]{1,19}(\\.[0-9]{1,8})?")) }?.toBigDecimalOrNull()
+internal fun matchesQuery(query: String, vararg text: String): Boolean {
+    fun normalize(value: String) = Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "").replace('đ', 'd')
+    val haystack = normalize(text.joinToString(" "))
+    return normalize(query).trim().split(Regex("\\s+")).all { it in haystack }
+}
+
+internal data class Bank(val id: String, val country: String, val name: String, val aliases: String = "", val icon: String = "") {
+    fun matches(query: String) = matchesQuery(query, name, aliases, countries[country].orEmpty(), country)
+}
+
+internal fun loadBanks(context: Context): List<Bank> =
+    JSONArray(context.assets.open("banks.json").bufferedReader().use { it.readText() }).objects().map {
+        Bank(it.getString("id"), it.getString("country"), it.getString("name"), it.getString("aliases"), it.optString("icon"))
+    }
+
+internal data class Terms(
+    val amount: BigDecimal,
+    val currency: String,
+    val rate: BigDecimal,
+    val opened: LocalDate,
+    val due: LocalDate,
+    val payout: String,
+    val autoRenew: Boolean,
+) {
+    val money get() = "${amount.formatted()} ${currencies.getValue(currency)}"
+    fun json() = JSONObject().put("amount", amount.toPlainString()).put("currency", currency)
+        .put("rate", rate.toPlainString()).put("opened", opened).put("due", due).put("payout", payout).put("autoRenew", autoRenew)
+    companion object {
+        fun read(j: JSONObject) = Terms(j.getString("amount").toBigDecimal(), j.getString("currency"),
+            j.getString("rate").toBigDecimal(), LocalDate.parse(j.getString("opened")),
+            LocalDate.parse(j.getString("due")), j.getString("payout"), j.getBoolean("autoRenew"))
+    }
+}
+
+internal data class ReminderSettings(
+    val enabled: Boolean = true,
+    val days: List<Int> = listOf(3, 1),
+    val time: LocalTime = LocalTime.of(9, 0),
+) {
+    fun summary() = when {
+        !enabled -> "Уведомления выключены"
+        days.isEmpty() -> "Сроки напоминаний не выбраны"
+        else -> days.sortedDescending().joinToString(" · ") { reminderLabels.getValue(it) }
+    }
+    fun json() = JSONObject().put("enabled", enabled).put("days", JSONArray(days)).put("time", time)
+    companion object {
+        fun read(j: JSONObject): ReminderSettings {
+            val days = j.getJSONArray("days")
+            return ReminderSettings(j.getBoolean("enabled"), List(days.length()) { days.getInt(it) }, LocalTime.parse(j.getString("time")))
+        }
+    }
+}
+
+internal data class Deposit(
+    val id: String,
+    val bank: Bank,
+    val name: String,
+    val terms: Terms,
+    val reminders: ReminderSettings,
+    val scheduleSince: Instant,
+    val closed: LocalDate? = null,
+    val history: List<Terms> = emptyList(),
+) {
+    fun json() = JSONObject().put("id", id).put("bankId", bank.id).put("bankName", bank.name)
+        .put("country", bank.country).put("name", name).put("terms", terms.json()).put("reminders", reminders.json())
+        .put("scheduleSince", scheduleSince).put("closed", closed?.toString().orEmpty()).put("history", JSONArray(history.map { it.json() }))
+    companion object {
+        fun read(j: JSONObject, banks: Map<String, Bank>): Deposit {
+            val bankId = j.getString("bankId")
+            val bank = banks[bankId] ?: Bank(bankId, j.getString("country"), j.getString("bankName"))
+            return Deposit(
+                j.getString("id"), bank, j.getString("name"), Terms.read(j.getJSONObject("terms")),
+                ReminderSettings.read(j.getJSONObject("reminders")), Instant.parse(j.getString("scheduleSince")),
+                j.optString("closed").takeIf(String::isNotEmpty)?.let(LocalDate::parse),
+                j.getJSONArray("history").objects().map(Terms::read),
+            )
+        }
+    }
+}
+
+internal fun JSONArray.objects() = List(length()) { getJSONObject(it) }
+internal fun activeDeposits(deposits: List<Deposit>) = deposits.filter { it.closed == null }
+    .sortedWith(compareBy({ it.terms.due }, { it.name }, { it.id }))
+internal fun currencyTotals(active: List<Deposit>) = active.groupBy { it.terms.currency }
+    .mapValues { (_, deposits) -> deposits.fold(BigDecimal.ZERO) { sum, deposit -> sum + deposit.terms.amount } }
+
+internal class Portfolio(private val context: Context) {
+    internal val prefs = context.getSharedPreferences("portfolio", Context.MODE_PRIVATE)
+    val banks = loadBanks(context)
+    private val bankMap = banks.associateBy { it.id }
+    var deposits by mutableStateOf(readDeposits())
+        private set
+    var defaults by mutableStateOf(prefs.getString("reminders", null)?.let { ReminderSettings.read(JSONObject(it)) } ?: ReminderSettings())
+        private set
+    var theme by mutableStateOf(prefs.getString("theme", "system") ?: "system")
+        private set
+
+    private fun readDeposits() = JSONArray(prefs.getString("deposits", "[]")).objects().map { Deposit.read(it, bankMap) }
+
+    fun save(deposit: Deposit) {
+        val old = deposits.find { it.id == deposit.id }
+        val updated = deposits.filterNot { it.id == deposit.id } + deposit
+        prefs.edit().putString("deposits", JSONArray(updated.map { it.json() }).toString()).apply()
+        deposits = updated
+        if (old?.terms?.due != deposit.terms.due || deposit.closed != null || old.reminders != deposit.reminders) {
+            ReminderDelivery.cancelVisible(context, deposit)
+        }
+        ReminderDelivery.schedule(context, this)
+    }
+
+    fun changeDefaults(value: ReminderSettings) {
+        prefs.edit().putString("reminders", value.json().toString()).apply()
+        defaults = value
+    }
+
+    fun changeTheme(value: String) {
+        prefs.edit().putString("theme", value).apply()
+        theme = value
+    }
+}
+
+internal data class ReminderEvent(val days: Int, val at: Instant, val key: String)
+internal fun reminderEvents(deposit: Deposit, zone: ZoneId): List<ReminderEvent> {
+    if (!deposit.reminders.enabled || deposit.closed != null) return emptyList()
+    return deposit.reminders.days.map { days ->
+        ReminderEvent(days, deposit.terms.due.minusDays(days.toLong()).atTime(deposit.reminders.time).atZone(zone).toInstant(),
+            "${deposit.id}:${deposit.terms.due}:$days")
+    }.filter { it.at >= deposit.scheduleSince }.sortedBy { it.at }
+}
