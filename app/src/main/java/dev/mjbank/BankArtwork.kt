@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
@@ -132,7 +133,7 @@ internal fun MaturityCarousel(deposits: List<Deposit>, today: LocalDate, open: (
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(dueLabel(deposit.terms.due, today), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Text(deposit.terms.money, Modifier.weight(1f, fill = false),
+                    Text(deposit.terms.money, Modifier.weight(1f), textAlign = TextAlign.End,
                         style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                     Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
                 }

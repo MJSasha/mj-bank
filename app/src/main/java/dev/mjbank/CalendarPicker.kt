@@ -14,6 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,7 +27,10 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -173,21 +178,44 @@ internal fun MonthBrowser(month: YearMonth, bounds: ClosedRange<LocalDate> = cal
         change(value.coerceIn(low, high))
         pick = null
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            TextButton(
+                onClick = { pick = if (pick == null) Period.Month else null },
+                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Выбрать месяц и год" },
+                contentPadding = PaddingValues(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface),
+            ) {
+                Text(
+                    buildAnnotatedString {
+                        append(month.atDay(1).label("LLLL").replaceFirstChar { it.titlecase(russian) })
+                        append(" ")
+                        withStyle(SpanStyle(color = colors.onSurfaceVariant)) { append(month.year.toString()) }
+                    },
+                    Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(if (pick == null) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess, null, Modifier.size(20.dp))
+            }
+        }
         IconButton({ show(month.minusMonths(1)) }, enabled = month > low) {
             Icon(Icons.Outlined.ChevronLeft, "Предыдущий месяц")
         }
-        TextButton(
-            onClick = { pick = if (pick == Period.Month) null else Period.Month },
-            modifier = Modifier.weight(1f).semantics { contentDescription = "Выбрать месяц" },
-        ) { Text(month.atDay(1).label("LLLL").replaceFirstChar { it.titlecase(russian) }, fontWeight = FontWeight.Bold) }
-        TextButton(onClick = { pick = if (pick == Period.Year) null else Period.Year },
-            modifier = Modifier.semantics { contentDescription = "Выбрать год" }) { Text(month.year.toString()) }
         IconButton({ show(month.plusMonths(1)) }, enabled = month < high) {
             Icon(Icons.Outlined.ChevronRight, "Следующий месяц")
         }
     }
-    HorizontalDivider(Modifier.padding(horizontal = 8.dp), color = colors.outline.copy(alpha = .18f))
+    if (pick != null) {
+        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = pick == Period.Month, onClick = { pick = Period.Month }, label = { Text("Месяц") })
+            FilterChip(selected = pick == Period.Year, onClick = { pick = Period.Year }, label = { Text("Год") })
+        }
+    }
     when (pick) {
         null -> Box(Modifier.screenEntrance(month, distance = 3.dp).padding(top = 8.dp)) { content() }
         Period.Month -> PeriodList(

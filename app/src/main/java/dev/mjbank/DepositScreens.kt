@@ -1,6 +1,5 @@
 package dev.mjbank
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -54,6 +53,7 @@ private fun dayWord(days: Long) = when {
     else -> "дней"
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PortfolioScreen(portfolio: Portfolio, today: LocalDate, add: () -> Unit, open: (Deposit) -> Unit,
     archive: () -> Unit) {
@@ -61,10 +61,18 @@ internal fun PortfolioScreen(portfolio: Portfolio, today: LocalDate, add: () -> 
     val closed = portfolio.deposits.count { it.closed != null }
     Column(Modifier.fillMaxSize()) {
         Header {
-            if (active.isNotEmpty() || closed > 0) Button(add, shape = MaterialTheme.shapes.small) {
-                Icon(Icons.Outlined.Add, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Вклад")
+            if (active.isNotEmpty()) {
+                FilledTonalIconButton(
+                    onClick = add,
+                    modifier = Modifier.size(48.dp),
+                    shape = MaterialTheme.shapes.small,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = colors.primaryContainer,
+                        contentColor = colors.onPrimaryContainer,
+                    ),
+                ) {
+                    Icon(Icons.Outlined.Add, "Добавить вклад")
+                }
             }
         }
         PageBody {
@@ -82,22 +90,25 @@ internal fun PortfolioScreen(portfolio: Portfolio, today: LocalDate, add: () -> 
                 MaturityCarousel(active, today, open)
                 SectionTitle("На вкладах")
                 val totals = currencyTotals(active).toList().sortedBy { currencies.keys.indexOf(it.first) }
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val vertical = maxWidth < 340.dp || LocalConfiguration.current.fontScale >= 1.3f ||
-                        totals.any { it.second.formatted().length > 11 }
-                    if (vertical) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        totals.forEach { (currency, amount) -> InfoRow(currency, amount.formatted()) }
-                    } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        totals.chunked(3).forEach { group ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                group.forEachIndexed { index, (code, amount) ->
-                                    if (index != 0) Box(Modifier.width(1.dp).height(45.dp).background(colors.outline.copy(alpha = .48f)))
-                                    Column(Modifier.weight(1f)) {
-                                        Hint(code)
-                                        Text(amount.formatted(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    totals.forEach { (currency, amount) ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                amount.formatted(),
+                                Modifier.alignByBaseline(),
+                                style = if (totals.size == 1) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                currency,
+                                Modifier.alignByBaseline(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant,
+                            )
                         }
                     }
                 }

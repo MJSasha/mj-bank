@@ -74,7 +74,7 @@ class BankFlowTest {
 
     private fun add(name: String, country: String, query: String, bank: String, amount: String, first: Boolean = false) {
         if (first) app.onNodeWithText("Добавить вклад").performClick()
-        else app.onNodeWithText("Вклад").performClick()
+        else app.onNodeWithContentDescription("Добавить вклад").performClick()
         app.onNodeWithText("Новый вклад").assertIsDisplayed()
         app.onNodeWithText("Первый договор").assertDoesNotExist()
         app.onNodeWithText("Выбрать даты").assertExists()
@@ -91,7 +91,8 @@ class BankFlowTest {
         app.onNodeWithContentDescription("${today.label("d MMMM yyyy")}, сегодня").performScrollTo().performClick()
         val due = if (first) today.plusMonths(1).withDayOfMonth(15) else today.plusDays(1)
         if (first) {
-            app.onNodeWithContentDescription("Выбрать год").performClick()
+            app.onNodeWithContentDescription("Выбрать месяц и год").performClick()
+            app.onNodeWithText("Год").performClick()
             app.onAllNodesWithText(today.year.toString()).filter(hasClickAction()).onLast().performClick()
         }
         if (java.time.YearMonth.from(due) > java.time.YearMonth.from(today)) {
