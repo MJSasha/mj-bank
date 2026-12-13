@@ -47,7 +47,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var updates: UpdateManager
     private var requestedRoute by mutableStateOf<String?>(null)
     private var sharedStatement by mutableStateOf<Uri?>(null)
-    private var startupWindow by mutableStateOf<State<Boolean>?>(null)
     private var notificationsAllowed by mutableStateOf(true)
     private var today by mutableStateOf(LocalDate.now())
     private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -67,10 +66,9 @@ class MainActivity : ComponentActivity() {
             sharedStatement = savedInstanceState.getString("sharedStatement")?.let(Uri::parse)
             if (sharedStatement != null) requestedRoute = "freedom"
         }
-        startupWindow = coldStartupWindow(savedInstanceState != null)
+        val splash = coldStartupWindow(savedInstanceState != null)
         setContent {
-            val splash = startupWindow
-            var startupBackdrop by remember(splash) { mutableStateOf(splash != null) }
+            var startupBackdrop by remember { mutableStateOf(splash != null) }
             val dark = isBankDark(portfolio.theme)
             val useDarkSystemIcons = !dark && !startupBackdrop
             SideEffect {
@@ -88,7 +86,7 @@ class MainActivity : ComponentActivity() {
                         BankApp(portfolio, updates, today, requestedRoute, { requestedRoute = null },
                             notificationsAllowed, ::askNotificationPermission, ::openNotificationSettings,
                             sharedStatement, { if (sharedStatement == it) sharedStatement = null })
-                        if (splash != null) key(splash) {
+                        if (splash != null) {
                             StartupBanner(waiting = false, windowReady = splash.value) { startupBackdrop = it }
                         }
                     }
@@ -105,11 +103,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
-            ValueAnimator.areAnimatorsEnabled()
-        ) {
-            startupWindow = mutableStateOf(true)
-        }
         handleRoute(intent)
     }
 

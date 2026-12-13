@@ -42,9 +42,9 @@ import kotlin.math.sin
 private var activityCreatedInProcess = false
 
 fun Activity.coldStartupWindow(restored: Boolean): State<Boolean>? {
-    val restoringInSameProcess = restored && activityCreatedInProcess
+    val cold = !restored && !activityCreatedInProcess
     activityCreatedInProcess = true
-    if (restoringInSameProcess || !ValueAnimator.areAnimatorsEnabled()) return null
+    if (!cold || !ValueAnimator.areAnimatorsEnabled()) return null
     val ready = mutableStateOf(Build.VERSION.SDK_INT < 31)
     if (Build.VERSION.SDK_INT >= 31) {
         val decor = window.decorView
