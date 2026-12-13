@@ -38,9 +38,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
     private lateinit var portfolio: Portfolio
@@ -146,23 +147,29 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val stringListSaver = listSaver<List<String>, String>(save = { it }, restore = { routes -> routes.filterNot { it == "compare" || it.startsWith("offer/") } })
+private val stringListSaver = listSaver<List<String>, String>(
+    save = { it },
+    restore = { routes -> routes.filterNot { it == "compare" || it.startsWith("offer/") || it.startsWith("date/") } },
+)
 
 @Composable
 private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDate, request: String?, onRequestHandled: () -> Unit,
     allowed: Boolean, askNotifications: () -> Unit, openNotificationSettings: () -> Unit,
     sharedStatement: Uri?, onStatementHandled: (Uri) -> Unit) {
     var savedPage by rememberSaveable { mutableStateOf("home") }
-    val page = if (savedPage == "offers") "home" else savedPage
+    val page = savedPage.takeIf { restored -> destinations.any { it.id == restored } } ?: "home"
     var stack by rememberSaveable(stateSaver = stringListSaver) { mutableStateOf(emptyList()) }
     val route = stack.lastOrNull()
-    var monthId by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
     var closing by rememberSaveable { mutableStateOf(false) }
     val holder = rememberSaveableStateHolder()
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
     val freedom = remember(context) { FreedomInbox(context) }
     var freedomEnabled by remember(freedom) { mutableStateOf(freedom.enabled) }
+    val freedomDraft = remember(freedomEnabled) { FreedomReviewDraft() }
+    LaunchedEffect(freedom, today) {
+        withContext(Dispatchers.IO) { freedom.pruneHistory(today) }
+    }
     fun push(to: String) {
         keyboard?.hide()
         if (route != to) stack = stack + to
@@ -181,7 +188,9 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
     }
     LaunchedEffect(request) {
         if (request != null) {
-            if (request in listOf("updates", "freedom")) {
+            if (request == "freedom" && freedomEnabled) {
+                if (page != "zenmoney" || route != null) selectPage("zenmoney")
+            } else if (request == "updates") {
                 if (page != "settings" || route != request) {
                     selectPage("settings")
                     stack = listOf(request)
@@ -223,23 +232,23 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
             else if (pendingSwipe == null) pendingSwipe = it
         } else Modifier
         val deposit = route?.substringAfter('/')?.let { id -> portfolio.deposits.find { it.id == id } }
-        val wideDetail = wide && route?.startsWith("detail/") == true && page in listOf("home", "calendar")
+        val wideDetail = wide && route?.startsWith("detail/") == true && page == "home"
 
         @Composable fun Root() {
             holder.SaveableStateProvider(page) {
                 when (page) {
                     "home" -> PortfolioScreen(portfolio, today, ::addDeposit, { push("detail/${it.id}") },
                         { push("archive") })
-                    "calendar" -> CalendarScreen(YearMonth.parse(monthId), today, portfolio.deposits, { monthId = it.toString() },
-                        { push("detail/${it.id}") }, { push("date/$it") })
+                    "zenmoney" -> if (freedomEnabled) {
+                        FreedomScreen(sharedStatement, onStatementHandled, freedomDraft, { push("freedom") })
+                    } else {
+                        ZenmoneyDisabledScreen { push("freedom") }
+                    }
                     "settings" -> SettingsScreen(
                         portfolio.theme, { push("theme") }, allowed, openNotificationSettings,
                         { push("defaults") }, { push("updates") }, { push("archive") }, freedomEnabled,
-                        changeFreedom = {
-                            freedom.enabled = it
-                            freedomEnabled = it
-                        },
-                        freedom = { push("freedom") },
+                        zenmoney = { push("freedom") },
+                        storage = { push("storage") },
                     )
                 }
             }
@@ -277,13 +286,19 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
                     }
                     "archive" -> DepositListScreen(stringResource(R.string.archive), portfolio.deposits.filter { it.closed != null }.sortedByDescending { it.closed },
                         today, ::back, { push("detail/${it.id}") })
-                    "date" -> LocalDate.parse(current.substringAfter('/')).let { day ->
-                        DepositListScreen(day.label("d MMMM yyyy"), activeDeposits(portfolio.deposits).filter { it.terms.due == day },
-                            today, ::back, { push("detail/${it.id}") })
-                    }
                     "theme" -> ThemeSettingsScreen(portfolio.theme, portfolio::changeTheme, ::back)
                     "updates" -> UpdateScreen(updates, ::back)
-                    "freedom" -> if (freedomEnabled) FreedomScreen(sharedStatement, onStatementHandled, ::back)
+                    "storage" -> StorageSettingsScreen(::back)
+                    "freedom" -> ZenmoneySettingsScreen(
+                        parent = stringResource(if (page == "settings") R.string.settings else R.string.review_debits),
+                        enabled = freedomEnabled,
+                        changeEnabled = {
+                            freedom.enabled = it
+                            freedomEnabled = it
+                        },
+                        onAccountChanged = freedomDraft::clearMatches,
+                        back = ::back,
+                    )
                 }
             }
         }

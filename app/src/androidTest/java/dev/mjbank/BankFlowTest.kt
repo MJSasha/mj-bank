@@ -16,7 +16,7 @@ class BankFlowTest {
 
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
 
-    @Test fun portfolioCalendarSettingsAndArchive() {
+    @Test fun portfolioNavigationAndArchive() {
         val device = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             device.executeShellCommand("pm grant dev.mjbank android.permission.POST_NOTIFICATIONS").close()
@@ -25,14 +25,24 @@ class BankFlowTest {
         app.waitUntil(8_000) { app.onAllNodesWithTag("startup-banner").fetchSemanticsNodes().isEmpty() }
         app.onNodeWithText(text(R.string.first_deposit)).assertIsDisplayed()
         app.onNodeWithTag("bottom-navigation").performTouchInput { swipeLeft(width * .8f, width * .2f) }
-        app.waitUntil(4_000) { app.onAllNodesWithText(text(R.string.calendar)).fetchSemanticsNodes().isNotEmpty() }
-        app.onNodeWithText(text(R.string.calendar), useUnmergedTree = false).assertIsDisplayed()
+        app.waitUntil(4_000) { app.onAllNodesWithText(text(R.string.review_debits)).fetchSemanticsNodes().isNotEmpty() }
+        app.onNodeWithText(text(R.string.review_debits)).assertIsDisplayed()
         app.onNodeWithTag("bottom-navigation").performTouchInput { swipeLeft(width * .8f, width * .2f) }
         app.waitUntil(4_000) { app.onAllNodesWithText(text(R.string.settings)).fetchSemanticsNodes().isNotEmpty() }
         app.onNodeWithText(text(R.string.settings)).assertIsDisplayed()
         app.onNodeWithContentDescription("Поиск вкладов").assertDoesNotExist()
         app.onNodeWithText(text(R.string.updates)).performScrollTo().performClick()
         app.onNodeWithText(text(R.string.update_check)).performScrollTo().assertIsDisplayed()
+        app.onNodeWithContentDescription(text(R.string.back)).performClick()
+        app.onNodeWithText(text(R.string.storage_and_cache)).performScrollTo().performClick()
+        val noHistoryLimit = app.onNodeWithText(text(R.string.freedom_history_unlimited))
+        val ninetyDays = app.onNodeWithText(text(R.string.freedom_history_days, 90))
+        noHistoryLimit.assertIsSelected()
+        ninetyDays.performClick().assertIsSelected()
+        app.onNodeWithContentDescription(text(R.string.back)).performClick()
+        app.onNodeWithText(text(R.string.storage_and_cache)).performScrollTo().performClick()
+        ninetyDays.assertIsSelected()
+        noHistoryLimit.performClick().assertIsSelected()
         app.onNodeWithContentDescription(text(R.string.back)).performClick()
         app.onNodeWithContentDescription(text(R.string.deposits)).performClick()
         app.onNodeWithText(text(R.string.first_deposit)).assertIsDisplayed()
@@ -80,6 +90,36 @@ class BankFlowTest {
         app.onNodeWithText("Первый договор").assertExists()
         app.onNodeWithContentDescription(text(R.string.back)).performClick()
         app.onNodeWithText(amount("49.20")).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun zenmoneySyncAndSettingsHaveSeparateDestinations() {
+        app.waitUntil(8_000) { app.onAllNodesWithTag("startup-banner").fetchSemanticsNodes().isEmpty() }
+        val syncTab = app.onNodeWithContentDescription(text(R.string.zenmoney))
+        val openSettings = app.onNodeWithText(text(R.string.connection_settings))
+        val toggle = app.onNodeWithText(text(R.string.zenmoney_enable_sync))
+        val token = app.onNodeWithText(text(R.string.zen_token))
+        val loadPdf = app.onNodeWithText(text(R.string.load_pdf))
+        val back = app.onNodeWithContentDescription(text(R.string.back))
+
+        syncTab.performClick()
+        app.onNodeWithText(text(R.string.zenmoney_sync_disabled)).assertIsDisplayed()
+        loadPdf.assertDoesNotExist()
+        openSettings.performClick()
+        toggle.assertIsOff().performClick().assertIsOn()
+        token.assertIsDisplayed()
+        app.onNodeWithText(text(R.string.freedom_notifications)).performScrollTo().assertIsDisplayed()
+        loadPdf.assertDoesNotExist()
+        back.performClick()
+
+        loadPdf.assertIsDisplayed()
+        token.assertDoesNotExist()
+        app.onNodeWithContentDescription(text(R.string.settings)).performClick()
+        app.onNodeWithText(text(R.string.zenmoney)).performScrollTo().performClick()
+        toggle.assertIsOn().performClick().assertIsOff()
+        back.performClick()
+        app.onNodeWithText(text(R.string.settings)).assertExists()
+        syncTab.performClick()
+        app.onNodeWithText(text(R.string.zenmoney_sync_disabled)).assertIsDisplayed()
     }
 
     private fun add(name: String, country: String, query: String, bank: String, amount: String, first: Boolean = false) {

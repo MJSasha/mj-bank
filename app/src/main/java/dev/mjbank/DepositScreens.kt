@@ -1,7 +1,6 @@
 package dev.mjbank
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -18,8 +17,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -28,7 +25,6 @@ import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -490,52 +486,6 @@ internal fun ReminderEditor(parent: String, subtitle: String, settings: Reminder
     if (showTimePicker) ReminderTimePicker(settings.time, dismiss = { showTimePicker = false }) { time ->
         showTimePicker = false
         onChange(settings.copy(time = time))
-    }
-}
-
-@Composable
-internal fun CalendarScreen(month: YearMonth, today: LocalDate, deposits: List<Deposit>, change: (YearMonth) -> Unit,
-    open: (Deposit) -> Unit, openDate: (LocalDate) -> Unit) {
-    val active = activeDeposits(deposits)
-    val days = active.filter { YearMonth.from(it.terms.due) == month }.groupBy { it.terms.due }
-    Column {
-        Header()
-        PageBody {
-            Heading(stringResource(R.string.calendar))
-            SettingsGroup {
-                Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
-                    MonthBrowser(month, change = change) {
-                        MonthGrid(month) { date ->
-                            val items = days[date].orEmpty()
-                            val description = buildString {
-                                append(date.label("d MMMM yyyy"))
-                                if (date == today) append(stringResource(R.string.today_suffix))
-                                if (items.isNotEmpty()) append(stringResource(R.string.maturities_suffix, items.size))
-                            }
-                            val select = if (items.isEmpty()) Modifier else Modifier.clickable {
-                                if (items.size == 1) open(items.first()) else openDate(date)
-                            }
-                            Box(Modifier.fillMaxSize().then(select).semantics { contentDescription = description },
-                                contentAlignment = Alignment.Center) {
-                                DateMark(date.dayOfMonth.toString(), today = date == today, event = items.isNotEmpty())
-                            }
-                        }
-                    }
-                }
-            }
-            SectionTitle(stringResource(R.string.maturities_this_month), days.values.sumOf { it.size }.toString())
-            if (days.isEmpty()) {
-                Hint(stringResource(R.string.no_maturities_this_month))
-                val next = active.firstOrNull { it.terms.due >= today }?.terms?.due
-                if (next != null && YearMonth.from(next) != month) {
-                    TextButton({ change(YearMonth.from(next)) }) { Text(stringResource(R.string.jump_to_maturity)) }
-                }
-            }
-            days.forEach { (date, items) ->
-                SectionTitle(date.label())
-                Panel { items.forEachIndexed { index, deposit -> if (index > 0) Rule(); DepositRow(deposit, today) { open(deposit) } } }
-            }
-        }
     }
 }
 

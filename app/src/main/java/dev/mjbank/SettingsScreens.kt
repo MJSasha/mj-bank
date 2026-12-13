@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,7 +35,7 @@ private val themes = linkedMapOf("system" to R.string.theme_system, "light" to R
 @Composable
 internal fun SettingsScreen(theme: String, appearance: () -> Unit, allowed: Boolean,
     openPermission: () -> Unit, reminders: () -> Unit, updates: () -> Unit, archive: () -> Unit,
-    freedomEnabled: Boolean, changeFreedom: (Boolean) -> Unit, freedom: () -> Unit) {
+    zenmoneyEnabled: Boolean, zenmoney: () -> Unit, storage: () -> Unit) {
     Column {
         Header()
         PageBody {
@@ -53,15 +52,13 @@ internal fun SettingsScreen(theme: String, appearance: () -> Unit, allowed: Bool
                 SettingsLink(Icons.Outlined.Archive, stringResource(R.string.archive), stringResource(R.string.closed_deposits), action = archive)
             }
             SettingsGroup {
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    SettingsToggle(stringResource(R.string.freedom_integration), freedomEnabled, changeFreedom)
-                }
-                if (freedomEnabled) {
-                    SettingsLine()
-                    SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, "Freedom Banker", stringResource(R.string.purchases_and_statements), action = freedom)
-                }
+                SettingsLink(Icons.Outlined.Sync, stringResource(R.string.zenmoney),
+                    stringResource(if (zenmoneyEnabled) R.string.enabled else R.string.disabled), action = zenmoney)
             }
             SettingsGroup {
+                SettingsLink(Icons.Outlined.Storage, stringResource(R.string.storage_and_cache),
+                    stringResource(R.string.freedom_history_cache), action = storage)
+                SettingsLine()
                 SettingsLink(Icons.Outlined.SystemUpdate, stringResource(R.string.updates), stringResource(R.string.version_and_build, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), action = updates)
             }
         }

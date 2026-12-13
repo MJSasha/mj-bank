@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.SharedPreferences
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.content.edit
@@ -15,6 +16,9 @@ import java.util.UUID
 import org.json.JSONObject
 
 private const val freedomBankerPackage = "kz.bankffin.app"
+private val freedomInboxLock = Any()
+private const val historyDaysKey = "setting:history_days"
+internal val freedomHistoryOptions = listOf(30, 90, 365, 0)
 
 internal data class FreedomAmount(val value: BigDecimal, val currency: String, val category: String? = null)
 
@@ -52,8 +56,71 @@ internal data class FreedomAttempt(
     val category: FreedomCategoryChoice? = null,
 )
 
+internal data class FreedomHistoryUsage(val bytes: Long, val canClear: Boolean)
+
+private data class CachedDebit(val key: String, val raw: String, val json: JSONObject) {
+    val id get() = key.removePrefix("statement:")
+    val attempt get() = json.optJSONObject("attempt")
+
+    fun protectedBy(inFlight: Set<String>) = attempt != null || (key.startsWith("statement:") && id in inFlight)
+}
+
 internal class FreedomInbox(private val context: Context) {
     val prefs = context.getSharedPreferences("freedom_inbox", Context.MODE_PRIVATE)
+
+    val historyDays get() = prefs.getInt(historyDaysKey, 0)
+
+    fun changeHistoryDays(days: Int, today: LocalDate = LocalDate.now()) = synchronized(freedomInboxLock) {
+        require(days in freedomHistoryOptions)
+        prefs.edit {
+            putInt(historyDaysKey, days)
+            historyCutoff(days, today)?.let { removeCachedDebits(this, it) }
+        }
+    }
+
+    fun pruneHistory(today: LocalDate) = synchronized(freedomInboxLock) {
+        historyCutoff(historyDays, today)?.let { cutoff -> prefs.edit { removeCachedDebits(this, cutoff) } }
+    }
+
+    fun clearHistory() = synchronized(freedomInboxLock) {
+        prefs.edit { removeCachedDebits(this, null) }
+    }
+
+    fun historyUsage(): FreedomHistoryUsage {
+        val records = cachedDebits()
+        val inFlight = records.inFlightStatements()
+        return FreedomHistoryUsage(
+            bytes = records.sumOf { it.raw.toByteArray().size.toLong() },
+            canClear = records.any { !it.protectedBy(inFlight) },
+        )
+    }
+
+    private fun cachedDebits(): List<CachedDebit> = prefs.all.mapNotNull { (key, value) ->
+        if (value is String && (':' !in key || key.startsWith("statement:"))) {
+            CachedDebit(key, value, JSONObject(value))
+        } else null
+    }
+
+    private fun List<CachedDebit>.inFlightStatements(): Set<String> = mapNotNullTo(mutableSetOf()) {
+        it.attempt?.getString("statement")
+    }
+
+    private fun removeCachedDebits(editor: SharedPreferences.Editor, cutoff: LocalDate?) {
+        val records = cachedDebits()
+        val inFlight = records.inFlightStatements()
+        val removed = mutableSetOf<String>()
+        for (record in records) {
+            if (!record.protectedBy(inFlight) && (cutoff == null || LocalDate.parse(record.json.getString("date")) < cutoff)) {
+                editor.remove(record.key)
+                removed += record.id
+            }
+        }
+        // Keep the IDs of processed purchases and used statement rows to prevent sending them again.
+        if (removed.isNotEmpty()) editor.putStringSet("setting:hidden", hiddenIds() - removed)
+    }
+
+    private fun historyCutoff(days: Int, today: LocalDate): LocalDate? =
+        if (days > 0) today.minusDays(days.toLong() - 1) else null
 
     var enabled: Boolean
         get() = prefs.getBoolean("setting:enabled", false)
@@ -84,8 +151,10 @@ internal class FreedomInbox(private val context: Context) {
         )
     }.sortedByDescending { it.time }
 
-    fun capture(purchase: FreedomPurchase) {
-        if (prefs.contains(purchase.id)) return
+    fun capture(purchase: FreedomPurchase, today: LocalDate = LocalDate.now()) = synchronized(freedomInboxLock) {
+        if (prefs.contains(purchase.id)) return@synchronized
+        val cutoff = historyCutoff(historyDays, today)
+        if (cutoff != null && purchase.date < cutoff) return@synchronized
         val json = JSONObject()
             .put("merchant", purchase.merchant)
             .put("amount", purchase.original.value.toPlainString())
@@ -96,9 +165,11 @@ internal class FreedomInbox(private val context: Context) {
         prefs.edit { putString(purchase.id, json.toString()) }
     }
 
-    fun startAttempt(purchase: FreedomPurchase, attempt: FreedomAttempt): Boolean {
-        if (prefs.contains("used:${attempt.statementId}")) return false
-        val json = JSONObject(prefs.getString(purchase.id, null) ?: return false)
+    fun startAttempt(purchase: FreedomPurchase, attempt: FreedomAttempt): Boolean = synchronized(freedomInboxLock) {
+        if (prefs.contains("used:${attempt.statementId}") || !prefs.contains("statement:${attempt.statementId}")) {
+            return@synchronized false
+        }
+        val json = JSONObject(prefs.getString(purchase.id, null) ?: return@synchronized false)
         val savedAttempt = JSONObject()
             .put("after", attempt.after)
             .put("account", attempt.account)
@@ -106,33 +177,36 @@ internal class FreedomInbox(private val context: Context) {
             .put("statement", attempt.statementId)
         attempt.category?.let { savedAttempt.put("tag", it.id ?: JSONObject.NULL) }
         json.put("attempt", savedAttempt)
-        return prefs.edit().putString(purchase.id, json.toString())
+        prefs.edit().putString(purchase.id, json.toString())
             .putBoolean("used:${attempt.statementId}", true).commit()
     }
 
-    fun finish(id: String) {
+    fun finish(id: String) = synchronized(freedomInboxLock) {
         prefs.edit { putBoolean(id, true) }
     }
 
     fun hiddenIds(): Set<String> = prefs.getStringSet("setting:hidden", emptySet()).orEmpty().toSet()
 
-    fun hide(vararg ids: String) {
+    fun hide(vararg ids: String) = synchronized(freedomInboxLock) {
         prefs.edit { putStringSet("setting:hidden", hiddenIds() + ids) }
     }
 
-    fun restore(id: String) {
+    fun restore(id: String) = synchronized(freedomInboxLock) {
         prefs.edit { putStringSet("setting:hidden", hiddenIds() - id) }
     }
 
-    fun addStatement(rows: List<FreedomStatementDebit>) {
+    fun addStatement(rows: List<FreedomStatementDebit>, today: LocalDate = LocalDate.now()): List<FreedomStatementDebit> = synchronized(freedomInboxLock) {
+        val cutoff = historyCutoff(historyDays, today)
+        val retained = if (cutoff == null) rows else rows.filter { it.date >= cutoff }
         prefs.edit {
-            for (row in rows) {
+            for (row in retained) {
                 putString("statement:${row.id}", JSONObject().put("reference", row.reference)
                     .put("date", row.date.toString()).put("amount", row.amount.toPlainString()).put("currency", row.currency)
                     .put("merchant", row.merchant).put("originalAmount", row.originalAmount?.toPlainString())
                     .put("originalCurrency", row.originalCurrency).toString())
             }
         }
+        retained
     }
 
     fun statementRows(used: Boolean = false): List<FreedomStatementDebit> = prefs.all.mapNotNull { (key, raw) ->

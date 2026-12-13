@@ -288,7 +288,7 @@ internal fun MonthGrid(month: YearMonth, dayContent: @Composable (LocalDate) -> 
 
 @Composable
 internal fun DateMark(text: String, today: Boolean, enabled: Boolean = true,
-    selected: Boolean = false, event: Boolean = false) {
+    selected: Boolean = false) {
     val background = if (selected) colors.primary else Color.Transparent
     val ink = when {
         selected -> colors.onPrimary
@@ -298,7 +298,6 @@ internal fun DateMark(text: String, today: Boolean, enabled: Boolean = true,
     val ring = if (today && !selected) Modifier.border(1.dp, colors.primary, CircleShape) else Modifier
     Box(Modifier.size(34.dp).background(background, CircleShape).then(ring), contentAlignment = Alignment.Center) {
         Text(text, color = ink, style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (today || selected || event) FontWeight.Bold else FontWeight.Normal)
-        if (event) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp).size(4.dp).background(colors.primary, CircleShape))
+            fontWeight = if (today || selected) FontWeight.Bold else FontWeight.Normal)
     }
 }

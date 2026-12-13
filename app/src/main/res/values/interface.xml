@@ -24,7 +24,6 @@
     <string name="bank_name">"Название банка"</string>
     <string name="bank_picker">"Выбор банка"</string>
     <string name="bank_required">"Выберите банк"</string>
-    <string name="calendar">"Календарь"</string>
     <string name="cancel">"Отмена"</string>
     <string name="cancel_download">"Отменить загрузку"</string>
     <string name="carousel_pages">"Страницы карусели"</string>
@@ -54,7 +53,6 @@
     <string name="confirm_outcome">"Уточнить результат"</string>
     <string name="connect">"Подключить"</string>
     <string name="connect_zenmoney">"Подключить Дзен-мани"</string>
-    <string name="connection">"Подключение"</string>
     <string name="connection_settings">"Настройки подключения"</string>
     <string name="country_kz">"Казахстан"</string>
     <string name="country_rs">"Сербия"</string>
@@ -92,7 +90,16 @@
     <string name="first_deposit">"Добавьте первый вклад"</string>
     <string name="first_deposit_hint">"Укажите банк и дату окончания, чтобы получить напоминание."</string>
     <string name="forecast_basis">"%1$s · база 365 дней · до налогов"</string>
-    <string name="freedom_integration">"Интеграция с Freedom Banker"</string>
+    <string name="freedom_history_apply">"Применить"</string>
+    <string name="freedom_history_confirm_limit">"Хранить %1$d дней?"</string>
+    <string name="freedom_history_days">"%1$d дней"</string>
+    <string name="freedom_history_description">"После применения старые списания удалятся с телефона. Строки с незавершённой отправкой сохранятся до её завершения."</string>
+    <string name="freedom_history_retention">"Срок хранения списаний"</string>
+    <string name="freedom_history_unlimited">"Без ограничения"</string>
+    <string name="freedom_history_cache">"Кэш списаний"</string>
+    <string name="freedom_history_sources">"Локальные записи из выписок и уведомлений Freedom Banker."</string>
+    <string name="freedom_history_clear">"Очистить кэш"</string>
+    <string name="freedom_history_clear_description">"Локальная история списаний будет удалена. Незавершённые отправки сохранятся."</string>
     <string name="freedom_notifications">"Уведомления Freedom Banker"</string>
     <string name="grant_in_settings">"Открыть доступ в настройках Android"</string>
     <string name="grant_notification_access">"Открой доступ к уведомлениям для MJ Bank в настройках Android."</string>
@@ -104,7 +111,6 @@
     <string name="installed_version">"Установлена %1$s · сборка %2$d"</string>
     <string name="interest_forecast">"Прогноз дохода"</string>
     <string name="interest_payout">"Выплата процентов"</string>
-    <string name="jump_to_maturity">"К ближайшему сроку"</string>
     <string name="last_month">"Прошлый месяц"</string>
     <string name="launching">"Запускается MJ Bank"</string>
     <string name="load_accounts">"Загрузить счета"</string>
@@ -115,8 +121,6 @@
     <string name="mark_closed">"Отметить закрытие"</string>
     <string name="matures_today">"Заканчивается сегодня"</string>
     <string name="maturities_channel">"Окончание вкладов"</string>
-    <string name="maturities_suffix">", вкладов к закрытию: %1$d"</string>
-    <string name="maturities_this_month">"Сроки в этом месяце"</string>
     <string name="maturity">"Окончание"</string>
     <string name="maturity_notification_body">"%1$s · «%2$s». Дата окончания — %3$s"</string>
     <string name="maturity_passed">"Срок прошёл"</string>
@@ -141,7 +145,6 @@
     <string name="no_expense_account">"В Дзен-мани нет активного счёта для записи расходов."</string>
     <string name="no_future_reminders">"Будущих напоминаний нет"</string>
     <string name="no_matching_rows">"В выписке нет подходящих строк для этой покупки."</string>
-    <string name="no_maturities_this_month">"В этом месяце закрытий нет."</string>
     <string name="no_payee">"Без получателя"</string>
     <string name="no_updates">"Обновлений нет"</string>
     <string name="nothing_removed">"В этом периоде ничего не убрано."</string>
@@ -161,9 +164,9 @@
     <string name="previous_month">"Предыдущий месяц"</string>
     <string name="purchase_amount">"Покупка на %1$s"</string>
     <string name="purchases">"Покупки"</string>
-    <string name="purchases_and_statements">"Покупки и выписки"</string>
     <string name="freedom_range_end">"Конец"</string>
     <string name="freedom_range_start">"Начало"</string>
+    <string name="freedom_statement_expired">"За пределами срока хранения: %1$d"</string>
     <string name="rate_minimum">"Введите ставку от 0%"</string>
     <string name="reading_statement">"Читаем выписку…"</string>
     <string name="record_renewal">"Записать продление"</string>
@@ -212,6 +215,7 @@
     <string name="terms">"Условия"</string>
     <string name="terms_and_reminders">"Условия и напоминания"</string>
     <string name="terms_history">"История условий"</string>
+    <string name="storage_and_cache">"Хранилище и кэш"</string>
     <string name="theme">"Тема"</string>
     <string name="theme_dark">"Тёмная"</string>
     <string name="theme_light">"Светлая"</string>
@@ -251,10 +255,12 @@
     <string name="zen_review_count">"Нужно сверить с Дзен-мани: %1$d"</string>
     <string name="zen_save_unconfirmed">"Дзен-мани не подтвердил запись. Повтори отправку."</string>
     <string name="zen_saved_count">"Записано в Дзен-мани: %1$d"</string>
-    <string name="zen_token">"Токен Дзен-мани"</string>
+    <string name="zen_token">"API-токен Дзен-мани"</string>
     <string name="zen_token_rejected">"Дзен-мани отклонил токен. Подключи новый токен."</string>
     <string name="zen_token_required">"Вставь действующий токен Дзен-мани."</string>
     <string name="zenmoney">"Дзен-мани"</string>
+    <string name="zenmoney_enable_sync">"Включить синхронизацию"</string>
+    <string name="zenmoney_sync_disabled">"Синхронизация с Дзен-мани выключена."</string>
     <string name="incomplete_update_file">"Неполный файл обновления"</string>
     <string name="apk_checksum_mismatch">"Контрольная сумма APK не совпала"</string>
     <string name="unsafe_update_url">"Небезопасный адрес обновления"</string>

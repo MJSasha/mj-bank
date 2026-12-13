@@ -2,27 +2,22 @@ package dev.mjbank
 
 import android.content.res.Resources
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
-import android.provider.Settings
-import androidx.activity.compose.BackHandler
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Settings as SettingsIcon
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,8 +30,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -48,7 +41,12 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Unit, back: () -> Unit) {
+internal fun FreedomScreen(
+    sharedStatement: Uri?,
+    statementHandled: (Uri) -> Unit,
+    draft: FreedomReviewDraft,
+    openSettings: () -> Unit,
+) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val inbox = remember(context) { FreedomInbox(context) }
@@ -59,41 +57,47 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
     var reservedStatement by remember { mutableStateOf(inbox.statementRows(used = true)) }
     var hidden by remember { mutableStateOf(inbox.hiddenIds()) }
     var tab by rememberSaveable { mutableStateOf(FreedomTab.Review) }
-    var connectionOpen by rememberSaveable { mutableStateOf(false) }
     var periodOpen by rememberSaveable { mutableStateOf(false) }
     var startDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var endDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var hasAccess by remember { mutableStateOf(false) }
-    var hasToken by remember { mutableStateOf(connection.hasToken) }
-    var showToken by remember { mutableStateOf(!hasToken) }
-    var tokenInput by remember { mutableStateOf("") }
+    val hasToken = connection.hasToken
     var accountId by remember { mutableStateOf(connection.accountId) }
     var accounts by remember { mutableStateOf<ZenAccounts?>(null) }
-    var pickingAccount by remember { mutableStateOf(false) }
     var activePurchase by remember { mutableStateOf<String?>(null) }
-    var choices by remember { mutableStateOf(emptyMap<String, String?>()) }
-    var categoryChoices by remember { mutableStateOf(emptyMap<String, FreedomCategoryChoice>()) }
     var reviewDuplicateRow by remember { mutableStateOf<String?>(null) }
     var candidateLimit by remember { mutableIntStateOf(5) }
     var unpairedLimit by remember { mutableIntStateOf(10) }
-    var checkedRows by remember { mutableStateOf(emptySet<String>()) }
     var busy by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
-    var pickedFile by remember { mutableStateOf<Uri?>(null) }
+    var pickedFile by rememberSaveable { mutableStateOf<Uri?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    BackHandler(connectionOpen) { connectionOpen = false }
     DisposableEffect(inbox) {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key != null && ':' !in key) {
-                purchases = inbox.pending()
-                reservedStatement = inbox.statementRows(used = true)
+        val handler = Handler(Looper.getMainLooper())
+        val refresh = Runnable {
+            purchases = inbox.pending()
+            statement = inbox.statementRows()
+            reservedStatement = inbox.statementRows(used = true)
+            hidden = inbox.hiddenIds()
+            val purchaseIds = purchases.mapTo(mutableSetOf()) { it.id }
+            val statementIds = statement.mapTo(mutableSetOf()) { it.id }
+            draft.choices = draft.choices.filter { (purchase, row) ->
+                purchase in purchaseIds && (row == null || row in statementIds)
             }
+            draft.checkedRows = draft.checkedRows.intersect(statementIds)
+        }
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            handler.removeCallbacks(refresh)
+            handler.post(refresh)
         }
         inbox.prefs.registerOnSharedPreferenceChangeListener(listener)
-        purchases = inbox.pending()
-        onDispose { inbox.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        refresh.run()
+        onDispose {
+            inbox.prefs.unregisterOnSharedPreferenceChangeListener(listener)
+            handler.removeCallbacks(refresh)
+        }
     }
     LifecycleResumeEffect(context) {
         hasAccess = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
@@ -105,7 +109,6 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
     LaunchedEffect(file) {
         if (file == null) return@LaunchedEffect
         tab = FreedomTab.Review
-        connectionOpen = false
         periodOpen = false
         importing = true
         info = null
@@ -113,48 +116,40 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
         try {
             val rows = withContext(Dispatchers.IO) { readFreedomStatement(context, file) }
             if (inbox.enabled) {
-                inbox.addStatement(rows)
-                statement = inbox.statementRows()
-                startDay = rows.minOf { it.date }.toEpochDay()
-                endDay = rows.maxOf { it.date }.toEpochDay()
-                checkedRows = emptySet()
-                info = resources.getString(R.string.statement_count, rows.size)
+                val retained = withContext(Dispatchers.IO) { inbox.addStatement(rows) }
+                if (retained.isNotEmpty()) {
+                    statement = inbox.statementRows()
+                    startDay = retained.minOf { it.date }.toEpochDay()
+                    endDay = retained.maxOf { it.date }.toEpochDay()
+                    draft.checkedRows = emptySet()
+                }
+                info = listOfNotNull(
+                    resources.getString(R.string.statement_count, retained.size).takeIf { retained.isNotEmpty() },
+                    resources.getString(R.string.freedom_statement_expired, rows.size - retained.size)
+                        .takeIf { retained.size < rows.size },
+                ).joinToString(". ")
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             error = if (failure is FreedomSyncError) resources.getString(failure.messageResource, *failure.messageArgs) else resources.getString(R.string.statement_read_failed)
         } finally {
-            if (file == sharedStatement) statementHandled(file) else pickedFile = null
             importing = false
         }
+        if (file == sharedStatement) statementHandled(file) else pickedFile = null
     }
 
-    fun connect() {
+    fun loadAccounts() {
         if (busy) return
         busy = true
         error = null
         scope.launch {
-            val pasted = tokenInput.trim()
             try {
-                val loaded = withContext(Dispatchers.IO) {
-                    val token = pasted.ifEmpty { connection.readToken().orEmpty() }
-                    if (token.isEmpty() || token.any { it !in '!'..'~' } || token.length > 4096) {
-                        throw FreedomSyncError(R.string.zen_token_required)
-                    }
-                    FreedomZenmoney(token).accounts().also {
-                        if (pasted.isNotEmpty()) connection.saveToken(token)
-                    }
-                }
+                val loaded = withContext(Dispatchers.IO) { connection.loadAccounts() }
                 accounts = loaded
-                hasToken = connection.hasToken
-                tokenInput = ""
-                showToken = false
-                val defaultCurrency = statement.map { it.currency }.distinct().singleOrNull() ?: "KZT"
-                accountId = loaded.accounts.firstOrNull { it.id == accountId }?.id
-                    ?: loaded.accounts.singleOrNull { it.currency == defaultCurrency }?.id
-                connection.accountId = accountId
-                pickingAccount = accountId == null
+                val selected = connection.resolveAccount(loaded, statement)
+                if (accountId != null && selected != accountId) draft.clearMatches()
+                accountId = selected
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -165,7 +160,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
         }
     }
 
-    LaunchedEffect(Unit) { if (hasToken) connect() }
+    LaunchedEffect(Unit) { if (hasToken) loadAccounts() }
 
     val selectedAccount = accounts?.accounts?.firstOrNull { it.id == accountId }
     val eligiblePurchases = remember(purchases, hidden) { purchases.filterNot { it.id in hidden } }
@@ -175,14 +170,14 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
     val suggested = remember(eligiblePurchases, available, accounts?.rates) {
         freedomSuggestions(eligiblePurchases, available, accounts?.rates.orEmpty())
     }
-    val pairs = remember(suggested, choices, eligiblePurchases, available) {
+    val pairs = remember(suggested, draft.choices, eligiblePurchases, available) {
         val availableById = available.associateBy { it.id }
         val eligibleIds = eligiblePurchases.filter { it.attempt == null }.mapTo(mutableSetOf()) { it.id }
-        val manual = choices.mapNotNull { (id, debit) ->
+        val manual = draft.choices.mapNotNull { (id, debit) ->
             availableById[debit]?.takeIf { id in eligibleIds }?.let { id to it }
         }.toMap()
         val occupied = manual.values.mapTo(mutableSetOf()) { it.id }
-        manual + suggested.filter { (id, row) -> id !in choices && row.id !in occupied }
+        manual + suggested.filter { (id, row) -> id !in draft.choices && row.id !in occupied }
     }
     fun inPeriod(date: LocalDate): Boolean {
         val day = date.toEpochDay()
@@ -199,7 +194,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
         FreedomCategoryHistory(accounts?.expenses?.values.orEmpty(), accounts?.expenseCategories.orEmpty())
     }
     fun categoryFor(purchase: FreedomPurchase): FreedomCategoryChoice =
-        purchase.attempt?.category ?: categoryChoices[purchase.id]?.takeIf {
+        purchase.attempt?.category ?: draft.categoryChoices[purchase.id]?.takeIf {
             it.id == null || accounts?.expenseCategories?.containsKey(it.id) == true
         } ?: categoryHistory.suggest(purchase)
             ?: FreedomCategoryChoice(null, FreedomCategorySource.Manual)
@@ -211,13 +206,13 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
         pairs[purchase.id]?.takeIf { duplicates(purchase, it).isEmpty() }?.let { purchase to it }
     }
     val selectableRows = unpaired.filter { duplicates(it.withoutPush(), it).isEmpty() }
-    val selectedRows = selectableRows.filter { it.id in checkedRows }
+    val selectedRows = selectableRows.filter { it.id in draft.checkedRows }
     val toSend = ready + selectedRows.map { it.withoutPush() to it }
 
     fun hide(vararg ids: String) {
         inbox.hide(*ids)
         hidden = inbox.hiddenIds()
-        checkedRows = checkedRows - ids.toSet()
+        draft.checkedRows = draft.checkedRows - ids.toSet()
     }
 
     fun send(entries: List<Pair<FreedomPurchase, FreedomStatementDebit?>>, acknowledged: Set<String> = emptySet()) {
@@ -291,74 +286,9 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
     val hiddenCount = hiddenPurchases.size + hiddenStatements.size
     val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
 
-    if (connectionOpen) {
-        Column(Modifier.fillMaxSize()) {
-            Header({ connectionOpen = false }, stringResource(R.string.connection))
-            PageBody(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 620.dp).imePadding()) {
-                error?.let { Text(it, status, color = colors.error) }
-                SettingsGroup {
-                    SettingsLink(Icons.Outlined.Notifications, stringResource(R.string.freedom_notifications),
-                        if (hasAccess) stringResource(R.string.access_granted) else stringResource(R.string.grant_in_settings)) {
-                        try {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        } catch (_: ActivityNotFoundException) {
-                            error = resources.getString(R.string.grant_notification_access)
-                        }
-                    }
-                }
-                Text(stringResource(R.string.zenmoney), style = MaterialTheme.typography.titleMedium)
-                SettingsGroup {
-                    if (showToken || accounts == null) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (showToken) {
-                                OutlinedTextField(tokenInput, { tokenInput = it }, modifier = Modifier.fillMaxWidth(),
-                                    label = { Text(stringResource(R.string.zen_token)) }, visualTransformation = PasswordVisualTransformation(),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                    enabled = !busy, singleLine = true)
-                            }
-                            FilledTonalButton(::connect, Modifier.heightIn(min = 48.dp),
-                                enabled = !busy && (tokenInput.isNotBlank() || hasToken && !showToken)) {
-                                Text(if (busy) stringResource(R.string.loading) else if (showToken) stringResource(R.string.connect) else stringResource(R.string.load_accounts))
-                            }
-                        }
-                    }
-                    accounts?.let { loaded ->
-                        if (loaded.accounts.isEmpty()) {
-                            Box(Modifier.padding(16.dp)) { Hint(stringResource(R.string.no_expense_account)) }
-                            TextButton(::connect, Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
-                                enabled = !busy) { Text(stringResource(R.string.load_accounts)) }
-                        } else {
-                            SettingsLink(Icons.Outlined.AccountBalanceWallet, stringResource(R.string.debit_account),
-                                selectedAccount?.let { "${it.name} · ${it.currency}" } ?: stringResource(R.string.choose_account),
-                                expanded = pickingAccount) { if (!busy) pickingAccount = !pickingAccount }
-                            if (pickingAccount) loaded.accounts.forEach { account ->
-                                SettingsLink(Icons.Outlined.AccountBalanceWallet, account.name, account.currency) {
-                                    if (!busy) {
-                                        accountId = account.id
-                                        connection.accountId = account.id
-                                        checkedRows = emptySet()
-                                        choices = emptyMap()
-                                        pickingAccount = false
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (hasToken && !showToken) {
-                        TextButton(::connect, Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
-                            enabled = !busy) { Text(stringResource(R.string.refresh_data)) }
-                        TextButton({ showToken = true }, Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
-                            enabled = !busy) { Text(stringResource(R.string.replace_token)) }
-                    }
-                }
-            }
-        }
-        return
-    }
-
     Column(Modifier.fillMaxSize()) {
-        Header(back, "Freedom Banker") {
-            IconButton({ connectionOpen = true }) { Icon(Icons.Outlined.SettingsIcon, stringResource(R.string.connection_settings)) }
+        Header {
+            IconButton(openSettings, enabled = !busy && !importing) { Icon(Icons.Outlined.Settings, stringResource(R.string.connection_settings)) }
         }
         key(tab) {
             PageBody(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 620.dp)) {
@@ -366,7 +296,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                 if (selectedAccount != null) {
                     Hint(stringResource(R.string.zen_account, selectedAccount.name))
                 } else if (tab != FreedomTab.Review || toSend.isEmpty()) {
-                    TextButton({ connectionOpen = true }, Modifier.heightIn(min = 48.dp)) {
+                    TextButton(openSettings, Modifier.heightIn(min = 48.dp), enabled = !busy && !importing) {
                         Text(when {
                             !hasToken -> stringResource(R.string.connect_zenmoney)
                             busy -> stringResource(R.string.loading_accounts)
@@ -375,7 +305,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                     }
                 }
                 if (!hasAccess && selectedAccount != null) {
-                    TextButton({ connectionOpen = true }, Modifier.heightIn(min = 48.dp)) {
+                    TextButton(openSettings, Modifier.heightIn(min = 48.dp), enabled = !busy && !importing) {
                         Text(stringResource(R.string.enable_notification_capture))
                     }
                 }
@@ -454,7 +384,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                                 if (debit != null && debit != original) Hint(stringResource(R.string.purchase_amount, original))
                                                 FreedomCategoryControl(category, accounts?.expenseCategories.orEmpty(),
                                                     enabled = attempt == null && !busy) { selected ->
-                                                    categoryChoices = categoryChoices + (purchase.id to
+                                                    draft.categoryChoices = draft.categoryChoices + (purchase.id to
                                                         FreedomCategoryChoice(selected, FreedomCategorySource.Manual))
                                                 }
                                             }
@@ -468,7 +398,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                                 val free = candidates.filter { it.id !in occupied || it.id == paired?.id }
                                                 free.take(candidateLimit).forEach { row ->
                                                     DebitChoice(row, row.id == paired?.id, true, !busy) {
-                                                        choices = choices + (purchase.id to row.id)
+                                                        draft.choices = draft.choices + (purchase.id to row.id)
                                                     }
                                                 }
                                                 if (free.isEmpty()) Hint(stringResource(R.string.rows_already_selected))
@@ -490,7 +420,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                             }
                                             if (attempt == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 if (paired != null) {
-                                                    TextButton({ choices = choices + (purchase.id to null) },
+                                                    TextButton({ draft.choices = draft.choices + (purchase.id to null) },
                                                         Modifier.heightIn(min = 48.dp), enabled = !busy) { Text(stringResource(R.string.clear_selection)) }
                                                 }
                                                 TextButton({ hide(purchase.id) }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
@@ -513,7 +443,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                         val allSelected = selectedRows.size == selectableRows.size
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             TextButton({
-                                                checkedRows = if (allSelected) emptySet() else selectableRows.mapTo(mutableSetOf()) { it.id }
+                                                draft.checkedRows = if (allSelected) emptySet() else selectableRows.mapTo(mutableSetOf()) { it.id }
                                             }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
                                                 Text(when {
                                                     allSelected -> stringResource(R.string.clear_selection)
@@ -533,8 +463,8 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                                         val withoutPush = row.withoutPush()
                                         val matches = duplicates(withoutPush, row)
                                         if (matches.isEmpty()) {
-                                            DebitChoice(row, row.id in checkedRows, false, !busy, remove = { hide(row.id) }) {
-                                                checkedRows = if (row.id in checkedRows) checkedRows - row.id else checkedRows + row.id
+                                            DebitChoice(row, row.id in draft.checkedRows, false, !busy, remove = { hide(row.id) }) {
+                                                draft.checkedRows = if (row.id in draft.checkedRows) draft.checkedRows - row.id else draft.checkedRows + row.id
                                             }
                                         } else {
                                             SettingsLink(Icons.AutoMirrored.Outlined.ReceiptLong, row.debitLabel(), stringResource(R.string.check_duplicate),
@@ -590,7 +520,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                     Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         val noCategory = toSend.count { (purchase, _) -> categoryFor(purchase).id == null }
-                        Button({ if (selectedAccount == null) connectionOpen = true else send(toSend) },
+                        Button({ if (selectedAccount == null) openSettings() else send(toSend) },
                             Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy && !importing) {
                         Text(when {
                             !hasToken -> stringResource(R.string.connect_zenmoney)
@@ -609,7 +539,7 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
         fun selectPeriod(first: LocalDate?, last: LocalDate?) {
             startDay = first?.toEpochDay()
             endDay = last?.toEpochDay()
-            checkedRows = emptySet()
+            draft.checkedRows = emptySet()
             periodOpen = false
         }
         ModalBottomSheet(onDismissRequest = { periodOpen = false }, containerColor = colors.background) {
@@ -631,6 +561,17 @@ internal fun FreedomScreen(sharedStatement: Uri?, statementHandled: (Uri) -> Uni
                     onChange = ::selectPeriod)
             }
         }
+    }
+}
+
+internal class FreedomReviewDraft {
+    var choices by mutableStateOf(emptyMap<String, String?>())
+    var categoryChoices by mutableStateOf(emptyMap<String, FreedomCategoryChoice>())
+    var checkedRows by mutableStateOf(emptySet<String>())
+
+    fun clearMatches() {
+        choices = emptyMap()
+        checkedRows = emptySet()
     }
 }
 
@@ -702,7 +643,7 @@ private fun DuplicateActions(matches: List<FreedomDuplicate>, enabled: Boolean, 
     }
 }
 
-private fun freedomError(resources: Resources, error: Exception): String = when (error) {
+internal fun freedomError(resources: Resources, error: Exception): String = when (error) {
     is FreedomSyncError -> resources.getString(error.messageResource, *error.messageArgs)
     is java.io.IOException -> resources.getString(R.string.zen_connection_failed)
     else -> resources.getString(R.string.zen_response_failed)

@@ -24,7 +24,6 @@
     <string name="bank_name">"Bank name"</string>
     <string name="bank_picker">"Choose a bank"</string>
     <string name="bank_required">"Select a bank"</string>
-    <string name="calendar">"Calendar"</string>
     <string name="cancel">"Cancel"</string>
     <string name="cancel_download">"Cancel download"</string>
     <string name="carousel_pages">"Carousel pages"</string>
@@ -54,7 +53,6 @@
     <string name="confirm_outcome">"Update status"</string>
     <string name="connect">"Connect"</string>
     <string name="connect_zenmoney">"Connect to Zenmoney"</string>
-    <string name="connection">"Connection"</string>
     <string name="connection_settings">"Connection settings"</string>
     <string name="country_kz">"Kazakhstan"</string>
     <string name="country_rs">"Serbia"</string>
@@ -92,7 +90,16 @@
     <string name="first_deposit">"Add your first deposit"</string>
     <string name="first_deposit_hint">"Enter a bank and maturity date to receive a reminder."</string>
     <string name="forecast_basis">"%1$s · 365-day basis · before tax"</string>
-    <string name="freedom_integration">"Freedom Banker integration"</string>
+    <string name="freedom_history_apply">"Apply"</string>
+    <string name="freedom_history_confirm_limit">"Keep %1$d days?"</string>
+    <string name="freedom_history_days">"%1$d days"</string>
+    <string name="freedom_history_description">"Applying a limit removes older debits from this phone. Debits with an unfinished upload are kept until it completes."</string>
+    <string name="freedom_history_retention">"Debit history retention"</string>
+    <string name="freedom_history_unlimited">"No limit"</string>
+    <string name="freedom_history_cache">"Debit cache"</string>
+    <string name="freedom_history_sources">"Local records from Freedom Banker statements and notifications."</string>
+    <string name="freedom_history_clear">"Clear cache"</string>
+    <string name="freedom_history_clear_description">"Local debit history will be removed. Unfinished uploads will be kept."</string>
     <string name="freedom_notifications">"Freedom Banker notifications"</string>
     <string name="grant_in_settings">"Grant access in Android settings"</string>
     <string name="grant_notification_access">"Grant MJ Bank notification access in Android settings."</string>
@@ -104,7 +111,6 @@
     <string name="installed_version">"Installed %1$s · build %2$d"</string>
     <string name="interest_forecast">"Estimated interest"</string>
     <string name="interest_payout">"Interest payout"</string>
-    <string name="jump_to_maturity">"Jump to next maturity"</string>
     <string name="last_month">"Last month"</string>
     <string name="launching">"Starting MJ Bank"</string>
     <string name="load_accounts">"Load accounts"</string>
@@ -115,8 +121,6 @@
     <string name="mark_closed">"Mark as closed"</string>
     <string name="matures_today">"Matures today"</string>
     <string name="maturities_channel">"Deposit maturities"</string>
-    <string name="maturities_suffix">", deposits maturing: %1$d"</string>
-    <string name="maturities_this_month">"Maturities this month"</string>
     <string name="maturity">"Maturity"</string>
     <string name="maturity_notification_body">"%1$s · “%2$s”. Matures on %3$s."</string>
     <string name="maturity_passed">"Maturity date passed"</string>
@@ -141,7 +145,6 @@
     <string name="no_expense_account">"Zenmoney has no active account for recording expenses."</string>
     <string name="no_future_reminders">"No upcoming reminders"</string>
     <string name="no_matching_rows">"No statement rows match this purchase."</string>
-    <string name="no_maturities_this_month">"No deposits mature this month."</string>
     <string name="no_payee">"No payee"</string>
     <string name="no_updates">"No updates available"</string>
     <string name="nothing_removed">"Nothing was removed in this period."</string>
@@ -161,9 +164,9 @@
     <string name="previous_month">"Previous month"</string>
     <string name="purchase_amount">"Purchase of %1$s"</string>
     <string name="purchases">"Purchases"</string>
-    <string name="purchases_and_statements">"Purchases and statements"</string>
     <string name="freedom_range_end">"End"</string>
     <string name="freedom_range_start">"Start"</string>
+    <string name="freedom_statement_expired">"Outside the retention period: %1$d"</string>
     <string name="rate_minimum">"Enter a rate of at least 0%"</string>
     <string name="reading_statement">"Reading statement…"</string>
     <string name="record_renewal">"Record renewal"</string>
@@ -212,6 +215,7 @@
     <string name="terms">"Terms"</string>
     <string name="terms_and_reminders">"Terms and reminders"</string>
     <string name="terms_history">"Terms history"</string>
+    <string name="storage_and_cache">"Storage and cache"</string>
     <string name="theme">"Theme"</string>
     <string name="theme_dark">"Dark"</string>
     <string name="theme_light">"Light"</string>
@@ -251,10 +255,12 @@
     <string name="zen_review_count">"Check against Zenmoney: %1$d"</string>
     <string name="zen_save_unconfirmed">"Zenmoney didn't confirm the save. Try sending again."</string>
     <string name="zen_saved_count">"Saved to Zenmoney: %1$d"</string>
-    <string name="zen_token">"Zenmoney token"</string>
+    <string name="zen_token">"Zenmoney API token"</string>
     <string name="zen_token_rejected">"Zenmoney rejected the token. Connect with a new one."</string>
     <string name="zen_token_required">"Paste a valid Zenmoney token."</string>
     <string name="zenmoney">"Zenmoney"</string>
+    <string name="zenmoney_enable_sync">"Enable sync"</string>
+    <string name="zenmoney_sync_disabled">"Zenmoney sync is off."</string>
     <string name="incomplete_update_file">"The update file is incomplete."</string>
     <string name="apk_checksum_mismatch">"The APK checksum did not match."</string>
     <string name="unsafe_update_url">"The update address is unsafe."</string>

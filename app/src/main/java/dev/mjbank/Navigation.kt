@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,7 +37,7 @@ import kotlin.math.roundToInt
 internal data class Destination(val id: String, val title: Int, val icon: ImageVector)
 internal val destinations = listOf(
     Destination("home", R.string.deposits, Icons.Outlined.AccountBalanceWallet),
-    Destination("calendar", R.string.calendar, Icons.Outlined.CalendarMonth),
+    Destination("zenmoney", R.string.zenmoney, Icons.Outlined.Sync),
     Destination("settings", R.string.settings, Icons.Outlined.Tune),
 )
 

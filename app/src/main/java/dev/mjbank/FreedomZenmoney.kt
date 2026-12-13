@@ -32,6 +32,25 @@ internal class FreedomConnection(context: Context) {
 
     val hasToken get() = prefs.contains("token")
 
+    fun loadAccounts(newToken: String = ""): ZenAccounts {
+        val token = newToken.ifEmpty { readToken().orEmpty() }
+        if (token.isEmpty() || token.any { it !in '!'..'~' } || token.length > 4096) {
+            throw FreedomSyncError(R.string.zen_token_required)
+        }
+        return FreedomZenmoney(token).accounts().also {
+            if (newToken.isNotEmpty()) saveToken(token)
+        }
+    }
+
+    fun resolveAccount(loaded: ZenAccounts, statement: List<FreedomStatementDebit>): String? {
+        val saved = accountId
+        val defaultCurrency = statement.map { it.currency }.distinct().singleOrNull() ?: "KZT"
+        val selected = loaded.accounts.firstOrNull { it.id == saved }?.id
+            ?: loaded.accounts.singleOrNull { it.currency == defaultCurrency }?.id
+        if (selected != saved) accountId = selected
+        return selected
+    }
+
     fun readToken(): String? {
         val saved = prefs.getString("token", null) ?: return null
         val (iv, data) = saved.split(':', limit = 2)
