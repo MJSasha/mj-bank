@@ -195,6 +195,7 @@ internal fun freedomTransaction(
         .put("user", account.owner)
         .put("deleted", false)
         .put("hold", JSONObject.NULL)
+        .put("viewed", false)
         .put("date", purchase.date.toString())
         .put("incomeAccount", account.id)
         .put("outcomeAccount", account.id)
@@ -208,9 +209,9 @@ internal fun freedomTransaction(
         .put("originalPayee", purchase.merchant.ifBlank { null } ?: JSONObject.NULL)
         .put("tag", tag?.let { JSONArray().put(it) } ?: JSONObject.NULL)
         .put("comment", comment.ifEmpty { null } ?: JSONObject.NULL)
-        .put("source", if (purchase.merchant.isBlank()) "api" else "push")
         .apply {
-            for (field in listOf("merchant", "reminderMarker", "opIncome", "opIncomeInstrument",
+            if (purchase.merchant.isNotBlank()) put("source", "push")
+            for (field in listOf("merchant", "reminderMarker", "opIncome", "opIncomeInstrument", "mcc",
                 "latitude", "longitude", "qrCode", "incomeBankID", "outcomeBankID")) put(field, JSONObject.NULL)
         }
 }
