@@ -81,7 +81,7 @@ class BankFlowTest {
     }
 
     private fun add(name: String, country: String, query: String, bank: String, amount: String, first: Boolean = false) {
-        if (first) app.onNodeWithText(text(R.string.add_deposit)).performClick()
+        if (first) app.onNodeWithText(text(R.string.add_deposit)).performScrollTo().performClick()
         else app.onNodeWithContentDescription(text(R.string.add_deposit)).performClick()
         app.onNodeWithText(text(R.string.new_deposit)).assertIsDisplayed()
         app.onNodeWithText("Первый договор").assertDoesNotExist()
