@@ -1,25 +1,62 @@
 name: Android
 on:
-  pull_request:
   push:
     branches: [main]
+    paths-ignore: &docs
+      - 'docs/**'
+      - 'design/**'
+      - 'README.md'
+      - 'DESIGN.md'
+      - 'PRODUCT.md'
+      - 'AGENTS.md'
+      - '.agents/**'
+      - '.codex/**'
+  pull_request:
+    paths-ignore: *docs
   workflow_dispatch:
 
 permissions:
   contents: read
+env:
+  GRADLE_BUILD_ACTION_SKIP_RESTORE: transforms
 concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: false
+  group: android-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && 'dry-run' || 'ci' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
-  checks:
+  release-scope:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:
-      release: ${{ steps.release-scope.outputs.enabled }}
+      enabled: ${{ steps.version.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          version="$(sed -n 's/^mjBankVersionName=//p' gradle.properties)"
+          if git show-ref --verify --quiet "refs/tags/v$version"; then
+            echo "Release v$version already has a tag."
+            exit 0
+          fi
+          before="$BEFORE_SHA"
+          if ! git cat-file -e "$before^{commit}" 2>/dev/null; then
+            before="$(git hash-object -t tree /dev/null)"
+          fi
+          if ! git diff --quiet "$before" HEAD -- app gradle gradlew gradlew.bat settings.gradle.kts gradle.properties scripts .github/workflows; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -28,29 +65,33 @@ jobs:
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
-      - name: Determine release scope
-        id: release-scope
-        if: github.event_name == 'push'
-        env:
-          BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          before="$BEFORE_SHA"
-          if ! git cat-file -e "$before^{commit}" 2>/dev/null; then
-            before="$(git hash-object -t tree /dev/null)"
-          fi
-          if ! git diff --quiet "$before" HEAD -- app gradle gradlew gradlew.bat settings.gradle.kts gradle.properties scripts .github/workflows; then
-            echo 'enabled=true' >> "$GITHUB_OUTPUT"
-          fi
+        with:
+          gradle-home-cache-excludes: caches/*/transforms
+      - run: ./gradlew :app:assembleDebug :app:lintDebug :app:testDebugUnitTest --build-cache --no-daemon --stacktrace
+      - name: Check release APK compilation on pull requests
+        if: github.event_name == 'pull_request'
+        run: ./gradlew :app:assembleRelease --build-cache --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mjbank-debug-and-reports
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/reports/
+          if-no-files-found: ignore
+
   phone:
     uses: ./.github/workflows/android-runtime.yml
-  prepare:
-    needs: [checks, phone]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.checks.outputs.release == 'true'
+
+  prepare-release:
+    needs: release-scope
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-scope.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     environment: signing
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -61,37 +102,63 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
+          gradle-home-cache-excludes: caches/*/transforms
       - name: Prepare signed APK
         env:
-          GH_TOKEN: ${{ github.token }}
-          MJ_BANK_KEYSTORE_BASE64: ${{ secrets.MJ_BANK_KEYSTORE_BASE64 }}
-          MJ_BANK_STORE_PASSWORD: ${{ secrets.MJ_BANK_STORE_PASSWORD }}
-          MJ_BANK_KEY_ALIAS: ${{ secrets.MJ_BANK_KEY_ALIAS }}
-          MJ_BANK_KEY_PASSWORD: ${{ secrets.MJ_BANK_KEY_PASSWORD }}
-          MJ_BANK_CERT_SHA256: ${{ vars.MJ_BANK_CERT_SHA256 }}
+          MJ_BANK_SIGNING: ${{ secrets.MJ_BANK_SIGNING }}
         run: scripts/prepare-release.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: mj-bank-release
+          name: mjbank-release-${{ github.sha }}
           path: app/build/release-bundle/
           if-no-files-found: error
-  publish:
-    needs: prepare
+          compression-level: 0
+          overwrite: true
+
+  publish-release:
+    needs: [build, phone, prepare-release]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: release
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: mj-bank-release
+          name: mjbank-release-${{ github.sha }}
           path: bundle/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - uses: android-actions/setup-android@v3
         with:
           packages: build-tools;36.0.0
-      - name: Verify and publish release
+      - name: Verify and publish prepared assets
         env:
           GH_TOKEN: ${{ github.token }}
-          MJ_BANK_CERT_SHA256: ${{ vars.MJ_BANK_CERT_SHA256 }}
         run: scripts/publish-release.sh bundle/
+
+  verify-dry-run:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+          gradle-home-cache-excludes: caches/*/transforms
+      - name: Validate release packaging with a disposable key
+        run: scripts/prepare-release.sh --dry-run

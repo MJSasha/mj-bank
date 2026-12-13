@@ -2,12 +2,16 @@ name: Android runtime
 on: workflow_call
 permissions:
   contents: read
+env:
+  GRADLE_BUILD_ACTION_SKIP_RESTORE: transforms
 jobs:
   runtime:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -18,12 +22,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          gradle-home-cache-excludes: caches/*/transforms
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - id: runtime
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis
@@ -31,7 +38,29 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ./gradlew :app:connectedDebugAndroidTest
+          pre-emulator-launch-script: adb start-server
+          script: scripts/check-runtime-emulator.sh
+      - name: Distinguish test failures from emulator failures
+        if: steps.runtime.outcome == 'failure'
+        run: |
+          if [ -f "$RUNNER_TEMP/mjbank-runtime-started" ] &&
+             [ ! -f "$RUNNER_TEMP/mjbank-runtime-device-lost" ]; then
+            echo '::error::Android tests or their build failed'
+            exit 1
+          fi
+          adb kill-server || true
+      - name: Retry once after emulator startup or ADB loss
+        if: steps.runtime.outcome == 'failure'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          pre-emulator-launch-script: adb start-server
+          script: scripts/check-runtime-emulator.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
