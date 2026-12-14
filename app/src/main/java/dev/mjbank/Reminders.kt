@@ -101,7 +101,7 @@ internal object ReminderDelivery {
         }
         schedule(context, portfolio)
         if (action == Intent.ACTION_MY_PACKAGE_REPLACED || action == Intent.ACTION_BOOT_COMPLETED) {
-            BackgroundUpdateJob.schedule(context)
+            dev.mjbase.ui.updates.MjBackgroundUpdateJob.reschedule(context)
         }
     }
 }

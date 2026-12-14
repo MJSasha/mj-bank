@@ -13,3 +13,10 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 
 - Use the project’s `$impeccable` skill for interface design and review, including native Android UI.
 - If the project has a web UI, use the globally installed `$design-taste-frontend` when the task calls for Taste Skill. Keep the selected project stack and use the skill’s web guidance for browser-based surfaces.
+
+## MJ Bank
+
+- Начинай с [README](README.md), [карты проекта и команд](CONTRIBUTING.md) и [продуктового контекста](PRODUCT.md).
+- Общие экраны, тема и контролы подключаются из закреплённого MJ Base. Перед изменением общего компонента прочитай [гайд MJ Base](vendor/mj-base/docs/AGENT-GUIDE.md).
+- Сохраняй совместимость вкладов, напоминаний, истории Дзен-мани и обновлений поверх установленного APK. [Механизм выпуска](docs/UPDATES.md).
+- Для CodeGraph и Codex используй существующую конфигурацию репозитория. На новом checkout инициализируй подмодуль командой `git submodule update --init`.

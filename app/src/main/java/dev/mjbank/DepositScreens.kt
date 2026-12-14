@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.mjbase.ui.MjAction
 import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
@@ -86,7 +87,7 @@ internal fun PortfolioScreen(portfolio: Portfolio, today: LocalDate, add: () -> 
                     Text(stringResource(R.string.first_deposit), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.first_deposit_hint), textAlign = TextAlign.Center,
                         color = colors.onSurfaceVariant)
-                    Button(add, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.add_deposit)) }
+                    MjAction(stringResource(R.string.add_deposit), add)
                 }
             } else {
                 MaturityCarousel(active, today, open)
@@ -351,17 +352,19 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
         }
         Surface(color = colors.background) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Button({
-                    submitted = true
-                    if (bank != null && name.isNotBlank() && terms != null) {
-                        val since = original?.scheduleSince?.takeIf { !renew && original.terms.due == terms.due && original.reminders == reminders }
-                            ?: Instant.now()
-                        val history = original?.let { if (renew) it.history + it.terms else it.history }.orEmpty()
-                        saved(Deposit(id, bank, name.trim(), terms, reminders, since, history = history))
-                    }
-                }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) {
-                    Text(if (renew) stringResource(R.string.save_renewal) else stringResource(R.string.save_deposit))
-                }
+                MjAction(
+                    text = stringResource(if (renew) R.string.save_renewal else R.string.save_deposit),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        submitted = true
+                        if (bank != null && name.isNotBlank() && terms != null) {
+                            val since = original?.scheduleSince?.takeIf { !renew && original.terms.due == terms.due && original.reminders == reminders }
+                                ?: Instant.now()
+                            val history = original?.let { if (renew) it.history + it.terms else it.history }.orEmpty()
+                            saved(Deposit(id, bank, name.trim(), terms, reminders, since, history = history))
+                        }
+                    },
+                )
             }
         }
     }

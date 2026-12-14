@@ -28,16 +28,23 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
             </intent-filter>
         </receiver>
-        <service android:name=".BackgroundUpdateJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <meta-data android:name="dev.mjbase.updates.REPOSITORY" android:value="MJSasha/mj-bank"/>
+        <meta-data android:name="dev.mjbase.updates.ASSET" android:value="MJBank.apk"/>
+        <meta-data android:name="dev.mjbase.updates.CHANNEL" android:value="stable"/>
+        <meta-data android:name="dev.mjbase.updates.PREFERENCES_NAME" android:value="updates"/>
+        <meta-data android:name="dev.mjbase.updates.NOTIFICATION_CHANNEL" android:value="app-updates"/>
+        <meta-data android:name="dev.mjbase.updates.JOB_ID" android:value="6644"/>
+        <service android:name="dev.mjbase.ui.updates.MjBackgroundUpdateJob"
+            android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
         <service android:name=".FreedomNotificationListener" android:label="Freedom Banker · MJ Bank"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="false">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService"/>
             </intent-filter>
         </service>
-        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates"
+        <provider android:name="dev.mjbase.ui.updates.MjUpdateFileProvider" android:authorities="${applicationId}.mj-updates"
             android:exported="false" android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/>
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/mj_update_paths"/>
         </provider>
     </application>
 </manifest>

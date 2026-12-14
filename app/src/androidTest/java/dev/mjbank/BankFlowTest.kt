@@ -32,7 +32,14 @@ class BankFlowTest {
         app.onNodeWithText(text(R.string.settings)).assertIsDisplayed()
         app.onNodeWithContentDescription("Поиск вкладов").assertDoesNotExist()
         app.onNodeWithText(text(R.string.updates)).performScrollTo().performClick()
-        app.onNodeWithText(text(R.string.update_check)).performScrollTo().assertIsDisplayed()
+        app.onNodeWithText(text(dev.mjbase.ui.R.string.mj_update_check)).performScrollTo().assertIsDisplayed()
+        val preferences = app.activity.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE)
+        val automaticBefore = preferences.getBoolean("automatic", true)
+        val automatic = app.onNodeWithText(text(dev.mjbase.ui.R.string.mj_update_automatic))
+        automatic.performScrollTo().performClick()
+        app.runOnIdle { assertEquals(!automaticBefore, preferences.getBoolean("automatic", true)) }
+        automatic.performClick()
+        app.runOnIdle { assertEquals(automaticBefore, preferences.getBoolean("automatic", true)) }
         app.onNodeWithContentDescription(text(R.string.back)).performClick()
         app.onNodeWithText(text(R.string.storage_and_cache)).performScrollTo().performClick()
         val noHistoryLimit = app.onNodeWithText(text(R.string.freedom_history_unlimited))

@@ -1,15 +1,11 @@
 package dev.mjbank
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import dev.mjbase.ui.MjTheme
+import dev.mjbase.ui.MjThemeMode
 
 internal val BankBlue=Color(0xFF94B8FF)
 private val Ink=Color(0xFF161622)
@@ -35,18 +31,15 @@ private val Light=lightColorScheme(
     surfaceContainer=LightSurface,surfaceContainerLow=LightSurface,surfaceContainerHigh=LightHigh,surfaceContainerHighest=LightHigh,surfaceContainerLowest=Paper,
     onSurface=Color(0xFF172237),onBackground=Color(0xFF172237),onSurfaceVariant=Color(0xFF48586D),outline=Color(0xFF6E7D92),
     error=Color(0xFF942922),onError=Color.White,errorContainer=Color(0xFFFFDAD6),onErrorContainer=Color(0xFF410002))
-private val BankShapes=Shapes(extraSmall=RoundedCornerShape(12.dp),small=RoundedCornerShape(12.dp),medium=RoundedCornerShape(16.dp),large=RoundedCornerShape(20.dp),extraLarge=RoundedCornerShape(28.dp))
-private val BankTypography=Typography(
-    headlineLarge=TextStyle(fontFamily=FontFamily.SansSerif,letterSpacing=(-.7).sp,fontWeight=FontWeight.Bold,fontSize=34.sp,lineHeight=40.sp),
-    headlineMedium=TextStyle(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Bold,fontSize=28.sp,lineHeight=36.sp),
-    titleLarge=TextStyle(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Bold,fontSize=22.sp,lineHeight=28.sp),
-    titleMedium=TextStyle(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Medium,fontSize=18.sp,lineHeight=24.sp),
-    bodyLarge=TextStyle(fontFamily=FontFamily.SansSerif,fontSize=16.sp,lineHeight=24.sp),
-    bodyMedium=TextStyle(fontFamily=FontFamily.SansSerif,fontSize=14.sp,lineHeight=20.sp),
-    bodySmall=TextStyle(fontFamily=FontFamily.SansSerif,fontSize=12.sp,lineHeight=16.sp),
-    labelLarge=TextStyle(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Medium,fontSize=14.sp,lineHeight=20.sp))
+private fun bankThemeMode(theme: String) = when (theme) {
+    "dark" -> MjThemeMode.Dark
+    "light" -> MjThemeMode.Light
+    else -> MjThemeMode.System
+}
 
 @Composable internal fun isBankDark(theme: String): Boolean =
     theme == "dark" || theme == "system" && isSystemInDarkTheme()
 
-@Composable fun BankTheme(theme:String,content:@Composable ()->Unit) { MaterialTheme(colorScheme=if(isBankDark(theme)) Dark else Light,typography=BankTypography,shapes=BankShapes,content=content) }
+@Composable fun BankTheme(theme: String, content: @Composable () -> Unit) {
+    MjTheme(bankThemeMode(theme), lightColors = Light, darkColors = Dark, content = content)
+}

@@ -1,11 +1,6 @@
 package dev.mjbank
 
-import android.animation.ValueAnimator
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -16,31 +11,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import dev.mjbase.ui.MjCard
+import dev.mjbase.ui.MjField
+import dev.mjbase.ui.MjIconAction
+import dev.mjbase.ui.MjSectionTitle
+import dev.mjbase.ui.MjChip
+import dev.mjbase.ui.MjToggle
+import dev.mjbase.ui.MjWordmark
+import dev.mjbase.ui.mjScreenEntrance
 
 internal val colors @Composable get() = MaterialTheme.colorScheme
-
-@Composable internal fun Wordmark() {
-    Text(buildAnnotatedString {
-        withStyle(SpanStyle(color = colors.primary)) { append("MJ") }
-        append("Bank")
-    }, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp)
-}
 
 @Composable internal fun Header(back: (() -> Unit)? = null, title: String = "", action: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (back == null) Wordmark() else {
-            IconButton(back, Modifier.offset(x = (-8).dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
+        if (back == null) MjWordmark("Bank") else {
+            MjIconAction(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), back, Modifier.offset(x = (-8).dp))
             Text(title, style = MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.weight(1f))
@@ -53,11 +43,7 @@ internal val colors @Composable get() = MaterialTheme.colorScheme
 }
 
 @Composable internal fun SectionTitle(text: String, trailing: String? = null) {
-    Row(Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (trailing != null) Hint(trailing)
-    }
+    MjSectionTitle(text, Modifier.padding(top = 9.dp), action = trailing?.let { { Hint(it) } })
 }
 
 @Composable internal fun Hint(text: String) {
@@ -73,27 +59,15 @@ internal val colors @Composable get() = MaterialTheme.colorScheme
 @Composable internal fun Rule() = HorizontalDivider(color = colors.outline.copy(alpha = .42f))
 
 @Composable internal fun NativeCard(onClick: () -> Unit, content: @Composable () -> Unit) {
-    Surface(onClick, modifier = Modifier.fillMaxWidth(), color = colors.surface, shape = MaterialTheme.shapes.medium, content = content)
+    MjCard(onClick, Modifier.fillMaxWidth()) { content() }
 }
 
 @Composable internal fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(selected, onClick, { Text(text) }, Modifier.heightIn(min = 48.dp),
-        shape = MaterialTheme.shapes.small,
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primaryContainer,
-            selectedLabelColor = colors.onPrimaryContainer),
-        border = null)
+    MjChip(text, selected, onClick)
 }
 
 @Composable internal fun SettingsToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, description: String? = null) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
-        .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(label, fontWeight = FontWeight.Medium)
-            if (description != null) Hint(description)
-        }
-        Switch(checked, onCheckedChange = null)
-    }
+    MjToggle(label, checked, onCheckedChange, description = description)
 }
 
 @Composable internal fun InfoRow(label: String, value: String, icon: ImageVector? = null, onClick: (() -> Unit)? = null) {
@@ -111,19 +85,9 @@ internal val colors @Composable get() = MaterialTheme.colorScheme
 }
 
 @Composable internal fun SearchField(value: String, label: String, onChange: (String) -> Unit) {
-    OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) },
-        leadingIcon = { Icon(Icons.Outlined.Search, null) }, shape = MaterialTheme.shapes.small,
-        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colors.surface, unfocusedContainerColor = colors.surface))
+    MjField(value, onChange, label, Modifier.fillMaxWidth(), leadingIcon = Icons.Outlined.Search)
 }
 
-// The same short entrance used by the phone screens in MJ Watch.
 @Composable
-internal fun Modifier.screenEntrance(key: Any?, distance: androidx.compose.ui.unit.Dp = 8.dp): Modifier {
-    if (!ValueAnimator.areAnimatorsEnabled()) return this
-    val progress = remember(key) { Animatable(0f) }
-    LaunchedEffect(progress) { progress.animateTo(1f, tween(220, easing = LinearOutSlowInEasing)) }
-    return graphicsLayer {
-        alpha = .72f + .28f * progress.value
-        translationY = distance.toPx() * (1f - progress.value)
-    }
-}
+internal fun Modifier.screenEntrance(key: Any?, distance: androidx.compose.ui.unit.Dp = 8.dp): Modifier =
+    mjScreenEntrance(key, distance)

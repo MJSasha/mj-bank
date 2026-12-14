@@ -1,7 +1,6 @@
 package dev.mjbank
 
 import android.Manifest
-import android.animation.ValueAnimator
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -12,14 +11,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.activity.viewModels
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,8 +22,6 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -37,7 +29,17 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.mjbase.ui.MjBottomNavigation
+import dev.mjbase.ui.MjDefaults
+import dev.mjbase.ui.MjDestination
+import dev.mjbase.ui.mjColdStartupWindow
+import dev.mjbase.ui.mjDestinationSwipe
+import dev.mjbase.ui.rememberMjNavigationMotion
+import dev.mjbase.ui.updates.MjBackgroundUpdateJob
+import dev.mjbase.ui.updates.MjUpdateHost
+import dev.mjbase.ui.updates.MjUpdateManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -45,7 +47,7 @@ import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     private lateinit var portfolio: Portfolio
-    private lateinit var updates: UpdateManager
+    private val updateModel by viewModels<BankUpdateModel>()
     private var requestedRoute by mutableStateOf<String?>(null)
     private var sharedStatement by mutableStateOf<Uri?>(null)
     private var notificationsAllowed by mutableStateOf(true)
@@ -59,7 +61,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         portfolio = Portfolio(this)
-        updates = UpdateManager(applicationContext, lifecycleScope)
         ReminderDelivery.createChannel(this)
         if (savedInstanceState == null) {
             handleRoute(intent)
@@ -67,8 +68,9 @@ class MainActivity : ComponentActivity() {
             sharedStatement = savedInstanceState.getString("sharedStatement")?.let(Uri::parse)
             if (sharedStatement != null) requestedRoute = "freedom"
         }
-        val splash = coldStartupWindow(savedInstanceState != null)
+        val splash = mjColdStartupWindow(savedInstanceState != null)
         setContent {
+            var startupVisible by remember { mutableStateOf(splash != null) }
             var startupBackdrop by remember { mutableStateOf(splash != null) }
             val dark = isBankDark(portfolio.theme)
             val useDarkSystemIcons = !dark && !startupBackdrop
@@ -84,11 +86,15 @@ class MainActivity : ComponentActivity() {
             BankTheme(portfolio.theme) {
                 Surface(Modifier.fillMaxSize(), color = colors.background, contentColor = colors.onBackground) {
                     Box(Modifier.fillMaxSize()) {
-                        BankApp(portfolio, updates, today, requestedRoute, { requestedRoute = null },
+                        BankApp(portfolio, updateModel.updates, startupVisible, today, requestedRoute, { requestedRoute = null },
                             notificationsAllowed, ::askNotificationPermission, ::openNotificationSettings,
                             sharedStatement, { if (sharedStatement == it) sharedStatement = null })
-                        if (splash != null) {
-                            StartupBanner(waiting = false, windowReady = splash.value) { startupBackdrop = it }
+                        if (splash != null && startupVisible) {
+                            BankStartupBanner(
+                                windowReady = splash.value,
+                                onFinished = { startupVisible = false },
+                                onDarkBackdropChanged = { startupBackdrop = it },
+                            )
                         }
                     }
                 }
@@ -99,7 +105,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshReminders()
-        updates.onResume()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -122,7 +127,7 @@ class MainActivity : ComponentActivity() {
         requestedRoute = when (intent.action) {
             ReminderDelivery.OPEN_DEPOSIT -> intent.data?.takeIf { it.scheme == "mjbank" && it.host == "deposit" }
                 ?.lastPathSegment?.let { "detail/$it" }
-            BackgroundUpdateJob.OPEN_UPDATES -> "updates"
+            MjBackgroundUpdateJob.OPEN_UPDATES, "dev.mjbank.action.OPEN_UPDATES" -> "updates"
             Intent.ACTION_SEND -> sharedStatement?.let { "freedom" }
             else -> null
         }
@@ -147,13 +152,17 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+class BankUpdateModel(application: android.app.Application) : AndroidViewModel(application) {
+    val updates = MjUpdateManager(application, viewModelScope)
+}
+
 private val stringListSaver = listSaver<List<String>, String>(
     save = { it },
     restore = { routes -> routes.filterNot { it == "compare" || it.startsWith("offer/") || it.startsWith("date/") } },
 )
 
 @Composable
-private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDate, request: String?, onRequestHandled: () -> Unit,
+private fun BankApp(portfolio: Portfolio, updates: MjUpdateManager, startupVisible: Boolean, today: LocalDate, request: String?, onRequestHandled: () -> Unit,
     allowed: Boolean, askNotifications: () -> Unit, openNotificationSettings: () -> Unit,
     sharedStatement: Uri?, onStatementHandled: (Uri) -> Unit) {
     var savedPage by rememberSaveable { mutableStateOf("home") }
@@ -207,29 +216,13 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
-        val wide = maxWidth >= 600.dp
+        val wide = maxWidth >= MjDefaults.compactWidth
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val swipeEnabled = !wide && route == null && !imeVisible
-        var pendingSwipe by remember(page, swipeEnabled) { mutableStateOf<DestinationSwipe?>(null) }
-        var arrival by remember { mutableStateOf<DestinationSwipe?>(null) }
-        val entry = remember(page) { arrival?.takeIf { it.destination == page } }
-        val swipeOffset = remember(page) { Animatable(-(entry?.direction ?: 0) * .26f) }
-        LaunchedEffect(swipeOffset, pendingSwipe) {
-            arrival = null
-            val swipe = pendingSwipe
-            if (swipe == null) {
-                if (swipeOffset.value != 0f) swipeOffset.animateTo(0f, tween(180, easing = LinearOutSlowInEasing))
-            } else {
-                swipeOffset.animateTo(swipe.direction * .18f, tween(90, easing = FastOutLinearInEasing))
-                if (route == null) {
-                    arrival = swipe
-                    selectPage(swipe.destination)
-                }
-            }
-        }
-        val gesture = if (swipeEnabled) Modifier.swipeBetweenDestinations(page, page, LocalLayoutDirection.current, WindowInsets.systemGestures) {
-            if (!ValueAnimator.areAnimatorsEnabled()) selectPage(it.destination)
-            else if (pendingSwipe == null) pendingSwipe = it
+        val motion = rememberMjNavigationMotion(page, swipeEnabled, ::selectPage)
+        val gesture = if (swipeEnabled) {
+            Modifier.mjDestinationSwipe(destinations.map { it.id }, page, LocalLayoutDirection.current,
+                WindowInsets.systemGestures, motion.onSwipe)
         } else Modifier
         val deposit = route?.substringAfter('/')?.let { id -> portfolio.deposits.find { it.id == id } }
         val wideDetail = wide && route?.startsWith("detail/") == true && page == "home"
@@ -245,7 +238,7 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
                         ZenmoneyDisabledScreen { push("freedom") }
                     }
                     "settings" -> SettingsScreen(
-                        portfolio.theme, { push("theme") }, allowed, openNotificationSettings,
+                        portfolio.theme, { push("theme") }, allowed, openNotificationSettings, updates,
                         { push("defaults") }, { push("updates") }, { push("archive") }, freedomEnabled,
                         zenmoney = { push("freedom") },
                         storage = { push("storage") },
@@ -302,35 +295,37 @@ private fun BankApp(portfolio: Portfolio, updates: UpdateManager, today: LocalDa
                 }
             }
         }
-        Row(Modifier.fillMaxSize()) {
-            if (wide) NavigationRail(containerColor = colors.surface) {
-                destinations.forEach { destination ->
-                    NavigationRailItem(selected = destination.id == page, onClick = { selectPage(destination.id) },
-                        icon = { Icon(destination.icon, stringResource(destination.title)) })
-                }
-            }
-            Column(Modifier.weight(1f).fillMaxHeight().then(gesture)) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (route == null || wideDetail) {
-                        Row(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(1f).fillMaxHeight().then(if (entry == null) Modifier.screenEntrance(page) else Modifier).graphicsLayer {
-                                translationX = size.width * swipeOffset.value
-                                alpha = 1f - kotlin.math.abs(swipeOffset.value)
-                            }) { Root() }
-                            if (wideDetail) {
-                                VerticalDivider(color = colors.outline.copy(alpha = .32f))
-                                Box(Modifier.weight(1f).fillMaxHeight().screenEntrance(route)) { Details(requireNotNull(route)) }
-                            }
-                        }
-                    } else Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight().align(Alignment.TopCenter).screenEntrance(route)) {
-                        Details(route)
+        MjUpdateHost(updates, safeHome = !startupVisible && page == "home" && route == null &&
+            !imeVisible && request == null && !closing) { updateInput ->
+            Row(Modifier.fillMaxSize().then(updateInput)) {
+                if (wide) NavigationRail(containerColor = colors.surface) {
+                    destinations.forEach { destination ->
+                        NavigationRailItem(selected = destination.id == page, onClick = { selectPage(destination.id) },
+                            icon = { Icon(destination.icon, stringResource(destination.title)) })
                     }
                 }
-                if (!wide && route == null && !imeVisible) {
-                    val shape = RoundedCornerShape(22.dp)
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 2.dp, bottom = 5.dp)
-                        .border(1.dp, colors.outline.copy(alpha = .45f), shape).clip(shape)) {
-                        PhoneNavigation(page, pendingSwipe?.destination, true, ::selectPage)
+                Column(Modifier.weight(1f).fillMaxHeight().then(gesture)) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (route == null || wideDetail) {
+                            Row(Modifier.fillMaxSize()) {
+                                Box(Modifier.weight(1f).fillMaxHeight().then(motion.contentModifier)) { Root() }
+                                if (wideDetail) {
+                                    VerticalDivider(color = colors.outline.copy(alpha = .32f))
+                                    Box(Modifier.weight(1f).fillMaxHeight().screenEntrance(route)) { Details(requireNotNull(route)) }
+                                }
+                            }
+                        } else Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight().align(Alignment.TopCenter).screenEntrance(route)) {
+                            Details(route)
+                        }
+                    }
+                    if (!wide) {
+                        MjBottomNavigation(
+                            destinations.map { MjDestination(it.id, stringResource(it.title), it.icon) },
+                            page,
+                            motion.onSelect,
+                            swipeTarget = motion.swipeTarget,
+                            visible = route == null && !imeVisible,
+                        )
                     }
                 }
             }

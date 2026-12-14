@@ -64,11 +64,4 @@ class PortfolioTest {
         assertEquals(listOf(1), reminderEvents(changed, zone).map { it.days })
         assertTrue(reminderEvents(changed.copy(closed = due.minusDays(1)), zone).isEmpty())
     }
-
-    @Test fun releaseOrderingUsesNumericSemVer() {
-        assertTrue(newerRelease("0.10.0", "0.9.99"))
-        assertFalse(newerRelease("0.9.99", "0.10.0"))
-        assertFalse(newerRelease("0.10.0", "0.10.0"))
-        assertFalse(newerRelease("01.10.0", "0.10.0"))
-    }
 }

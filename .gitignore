@@ -5,3 +5,6 @@
 local.properties
 *.jks
 *.keystore
+/.codex-attachments/
+key.properties
+.env*
