@@ -1,7 +1,18 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    repositories {
+        google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+            content {
+                includeGroup("io.coil-kt")
+                includeModule("com.caverock", "androidsvg-aar")
+                includeVersion("com.squareup.okio", "okio", "3.9.0")
+                includeVersion("com.squareup.okio", "okio-jvm", "3.9.0")
+            }
+        }
+        mavenCentral()
+    }
 }
 rootProject.name = "MJ Bank"
 include(":app")
