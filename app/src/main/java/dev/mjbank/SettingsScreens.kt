@@ -16,7 +16,7 @@ import dev.mjbase.ui.MjSettingsGroup
 import dev.mjbase.ui.MjSettingsRow
 import dev.mjbase.ui.updates.MjUpdateManager
 import dev.mjbase.ui.updates.MjUpdatesRow
-import dev.mjbase.ui.updates.MjUpdatesScreen
+import dev.mjbase.ui.updates.MjUpdatesPage
 
 private val themes = linkedMapOf("system" to R.string.theme_system, "light" to R.string.theme_light, "dark" to R.string.theme_dark)
 
@@ -106,11 +106,5 @@ internal fun SettingsLine() {
 
 @Composable
 internal fun UpdateScreen(updates: MjUpdateManager, back: () -> Unit) {
-    Column {
-        Header(back, stringResource(R.string.settings))
-        PageBody {
-            Heading(stringResource(R.string.updates))
-            MjUpdatesScreen(updates)
-        }
-    }
+    MjUpdatesPage(updates, back, backLabel = stringResource(R.string.back))
 }
