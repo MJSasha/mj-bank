@@ -1,37 +1,17 @@
-![MJ Bank — личный реестр вкладов](docs/images/banner.svg)
+<p align="center"><img src="docs/images/banner.svg" width="100%" alt="MJ Bank — личный реестр вкладов"></p>
 
-# MJ Bank
+<p align="center">
+  <a href="https://github.com/MJSasha/mj-bank/releases/latest"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-APK-254E8E?style=for-the-badge&amp;logo=android&amp;logoColor=ffffff" alt="Скачать APK"></a>
+</p>
 
-Личный реестр банковских вкладов для Android. Ведите договоры по разным банкам и валютам, смотрите прогноз дохода и получайте напоминания о сроках. Договоры и история хранятся на устройстве.
+<p align="center">Личный реестр вкладов для Android. Следите за суммами по валютам, прогнозом дохода и сроками закрытия. Сверяйте списания с Дзен-мани.</p>
 
-[![Скачать Android APK](https://img.shields.io/badge/Скачать-MJBank.apk-254E8E)](https://github.com/MJSasha/mj-bank/releases/latest/download/MJBank.apk)
+<p align="center">
+  <img src="docs/images/screenshots/portfolio.webp" width="31%" alt="Портфель вкладов с итогами по валютам">
+  <img src="docs/images/screenshots/deposit.webp" width="31%" alt="Карточка вклада с суммой, сроком и условиями">
+  <img src="docs/images/screenshots/updates.webp" width="31%" alt="Новый экран обновлений MJ Bank">
+</p>
 
-[Выпуски](https://github.com/MJSasha/mj-bank/releases) · [Что изменилось](CHANGELOG.md) · [Руководство пользователя](docs/wiki/Home.md)
+<p align="center"><a href="docs/wiki/Home.md"><b>Руководство</b></a> · <a href="CHANGELOG.md">Изменения</a> · <a href="CONTRIBUTING.md">Сборка и разработка</a> · <a href="https://github.com/MJSasha/mj-base">MJ Base</a></p>
 
-## Возможности
-
-- Реестр активных и закрытых вкладов, суммы по валютам и календарь погашений.
-- Прогноз дохода, история продлений и уведомления о закрытии договора.
-- Сверка списаний с Дзен-мани, включая импорт банковского PDF. Интеграция включается в настройках.
-
-![Обзор портфеля, карточка вклада и напоминания](design/portfolio.png)
-
-## Установка и обновление
-
-Требуется Android 8.0 или новее. Скачайте APK из последнего выпуска и подтвердите установку в Android. В дальнейшем проверяйте новые версии через **Настройки → Обновления**. Устанавливайте обновление поверх текущей версии, чтобы сохранить данные.
-
-## Разработка
-
-```sh
-git clone --recurse-submodules https://github.com/MJSasha/mj-bank.git
-cd mj-bank
-./gradlew :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
-```
-
-Требуются JDK 21 и Android SDK 36. Для уже клонированного репозитория запустите `git submodule update --init`. Отладочный APK находится в `app/build/outputs/apk/debug/app-debug.apk`. Для инструментальных тестов запустите `./gradlew :app:connectedDebugAndroidTest` с Android-эмулятором.
-
-[Правила разработки](CONTRIBUTING.md) · [Дизайн](DESIGN.md) · [Выпуск и подпись](docs/UPDATES.md) · [Инструкции для агентов](AGENTS.md)
-
-## Семейство MJ
-
-MJ Bank использует [MJ Base](https://github.com/MJSasha/mj-base) для темы, заставки, навигации, контролов и обновлений. Другие приложения семейства — [MJ Watch](https://github.com/MJSasha/mj-watch), [MJ Reader](https://github.com/MJSasha/mj-reader) и [MJ Anime](https://github.com/MJSasha/mj-anime).
+<p align="center"><a href="https://github.com/MJSasha/mj-watch">MJ Watch</a> · <a href="https://github.com/MJSasha/mj-reader">MJ Reader</a> · <a href="https://github.com/MJSasha/mj-anime">MJ Anime</a></p>
