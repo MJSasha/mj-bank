@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -206,7 +208,7 @@ internal fun FreedomScreen(
     val visibleSent = reservedStatement.filter { it.id !in pendingRows && inPeriod(it.date) }
     val duplicateIndex = remember(accounts) { FreedomDuplicates(accounts?.expenses?.values.orEmpty()) }
     val categoryHistory = remember(accounts) {
-        FreedomCategoryHistory(accounts?.expenses?.values.orEmpty(), accounts?.expenseCategories.orEmpty())
+        FreedomCategoryHistory(accounts?.expenses?.values.orEmpty(), accounts?.expenseCategories.orEmpty().mapValues { it.value.title })
     }
     fun categoryFor(purchase: FreedomPurchase): FreedomCategoryChoice =
         purchase.attempt?.category ?: purchase.reviewCategory?.takeIf { choice ->
@@ -392,7 +394,7 @@ internal fun FreedomScreen(
                                         val matchedRow = paired ?: retry
                                         val matches = matchedRow?.let { duplicates(purchase, it) }.orEmpty()
                                         val category = categoryFor(purchase)
-                                        val categoryName = category.id?.let { accounts?.expenseCategories?.get(it) ?: category.title }
+                                        val categoryName = category.id?.let { accounts?.expenseCategories?.get(it)?.title ?: category.title }
                                         val debit = matchedRow?.let { "${it.amount.formatted()} ${it.currency}" }
                                         val original = "${purchase.original.value.formatted()} ${purchase.original.currency}"
                                         SyncPurchaseRow(
@@ -422,7 +424,7 @@ internal fun FreedomScreen(
                                                     FreedomCategoryControl(category, accounts?.expenseCategories.orEmpty(),
                                                         enabled = attempt == null && !busy) { selected ->
                                                         inbox.setReviewCategory(purchase.id, selected,
-                                                            selected?.let { accounts?.expenseCategories?.get(it) })
+                                                            selected?.let { accounts?.expenseCategories?.get(it)?.title })
                                                     }
                                                 }
                                                 if (attempt != null) {
@@ -553,21 +555,26 @@ internal fun FreedomScreen(
             }
         }
         if (tab == FreedomTab.Review && toSend.isNotEmpty()) {
-            Surface(Modifier.fillMaxWidth(), color = colors.surface) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    HorizontalDivider(color = colors.outlineVariant)
-                    Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val noCategory = toSend.count { (purchase, _) -> categoryFor(purchase).id == null }
-                        Button({ if (selectedAccount == null) openSettings() else send(toSend) },
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy && !importing) {
-                            Text(when {
-                                !hasToken -> stringResource(R.string.connect_zenmoney)
-                                selectedAccount == null -> stringResource(R.string.choose_recording_account)
-                                else -> stringResource(R.string.save_to_zenmoney_count, toSend.size)
-                            })
-                        }
-                        if (selectedAccount != null && noCategory > 0) Hint(stringResource(R.string.uncategorized_count, noCategory))
+            Column(
+                Modifier.align(Alignment.CenterHorizontally).widthIn(max = 620.dp).fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val noCategory = toSend.count { (purchase, _) -> categoryFor(purchase).id == null }
+                if (selectedAccount != null && noCategory > 0) {
+                    Hint(stringResource(R.string.uncategorized_count, noCategory))
+                }
+                Button(
+                    onClick = { if (selectedAccount == null) openSettings() else send(toSend) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    enabled = !busy && !importing,
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    if (selectedAccount == null) {
+                        Text(stringResource(if (hasToken) R.string.choose_recording_account else R.string.connect_zenmoney))
+                    } else {
+                        SyncActionLabel(Icons.AutoMirrored.Outlined.Send, stringResource(R.string.save_to_zenmoney_count, toSend.size))
                     }
                 }
             }
@@ -675,34 +682,6 @@ internal class FreedomReviewDraft {
 }
 
 private enum class FreedomTab { Review, Sent, Removed }
-
-@Composable
-internal fun FreedomCategoryControl(choice: FreedomCategoryChoice, categories: Map<String, String>, enabled: Boolean,
-    select: (String?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val label = choice.id?.let { categories[it] ?: choice.title } ?: stringResource(R.string.uncategorized)
-    Box {
-        Column {
-            Hint(stringResource(R.string.zen_category))
-            if (enabled && categories.isNotEmpty()) {
-                TextButton({ open = true }, Modifier.heightIn(min = 48.dp)) {
-                    Text(label)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(20.dp))
-                }
-            } else {
-                Text(label, Modifier.padding(top = 4.dp, bottom = 8.dp))
-            }
-            if (choice.source == FreedomCategorySource.History) Hint(stringResource(R.string.merchant_history))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.uncategorized)) }, onClick = { select(null); open = false })
-            categories.entries.sortedBy { it.value.lowercase() }.forEach { (id, title) ->
-                DropdownMenuItem(text = { Text(title) }, onClick = { select(id); open = false })
-            }
-        }
-    }
-}
 
 @Composable
 private fun DebitChoice(row: FreedomStatementDebit, selected: Boolean, single: Boolean, enabled: Boolean,

@@ -243,6 +243,8 @@
     <string name="with_auto_renew">"С автопродлением"</string>
     <string name="without_auto_renew">"Без автопродления"</string>
     <string name="year">"Год"</string>
+    <string name="search_categories">Найти категорию</string>
+    <string name="no_matching_categories">Категории не найдены</string>
     <string name="zen_category">"Категория в Дзен-мани"</string>
     <string name="zen_connection_failed">"Не удалось связаться с Дзен-мани. Проверь соединение и повтори."</string>
     <string name="zen_connection_required">"Подключи Дзен-мани."</string>

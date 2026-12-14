@@ -243,6 +243,8 @@
     <string name="with_auto_renew">"With auto-renewal"</string>
     <string name="without_auto_renew">"Without auto-renewal"</string>
     <string name="year">"Year"</string>
+    <string name="search_categories">Search categories</string>
+    <string name="no_matching_categories">No matching categories</string>
     <string name="zen_category">"Zenmoney category"</string>
     <string name="zen_connection_failed">"Couldn't connect to Zenmoney. Check your connection and try again."</string>
     <string name="zen_connection_required">"Connect to Zenmoney."</string>

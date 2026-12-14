@@ -80,11 +80,19 @@ internal class FreedomConnection(context: Context) {
 }
 
 internal data class ZenAccount(val id: String, val name: String, val owner: Int, val instrument: Int, val currency: String)
+internal data class ZenCategory(
+    val title: String,
+    val parentId: String? = null,
+    val icon: String? = null,
+    val picture: String? = null,
+    val color: Int? = null,
+)
+
 internal data class ZenAccounts(
     val timestamp: Long,
     val instruments: Map<String, Int>,
     val accounts: List<ZenAccount>,
-    val expenseCategories: Map<String, String>,
+    val expenseCategories: Map<String, ZenCategory>,
     val rates: Map<String, Double>,
     val expenses: Map<String, ExistingFreedomExpense>,
     val merchants: Map<String, String>,
@@ -113,7 +121,7 @@ internal class FreedomZenmoney(private val token: String) {
             ZenAccount(it.getString("id"), it.getString("title"), it.getInt("user"), instrument, code)
         }
         val expenseCategories = result.rows("tag").filter { it.optBoolean("showOutcome") }
-            .associate { it.getString("id").lowercase() to it.getString("title") }
+            .associate { it.getString("id").lowercase() to it.zenCategory() }
         val merchants = result.rows("merchant").associate { it.getString("id").lowercase() to it.getString("title") }
         val expenses = result.expenseChanges(merchants).mapNotNull { (_, expense) -> expense }.associateBy { it.id }
         return ZenAccounts(result.getLong("serverTimestamp"), instruments, accounts.sortedBy { it.name }, expenseCategories,
@@ -126,7 +134,7 @@ internal class FreedomZenmoney(private val token: String) {
         val merchants = snapshot.merchants.toMutableMap()
         for (tag in result.rows("tag")) {
             val id = tag.getString("id").lowercase()
-            if (tag.optBoolean("showOutcome")) categories[id] = tag.getString("title") else categories.remove(id)
+            if (tag.optBoolean("showOutcome")) categories[id] = tag.zenCategory() else categories.remove(id)
         }
         for (merchant in result.rows("merchant")) {
             merchants[merchant.getString("id").lowercase()] = merchant.getString("title")
@@ -183,6 +191,17 @@ internal class FreedomZenmoney(private val token: String) {
         }
     }
 }
+
+private fun JSONObject.zenCategory() = ZenCategory(
+    title = getString("title"),
+    parentId = optionalTagString("parent")?.lowercase(),
+    icon = optionalTagString("icon"),
+    picture = optionalTagString("picture"),
+    color = opt("color")?.toString()?.toLongOrNull()?.toInt(),
+)
+
+private fun JSONObject.optionalTagString(key: String) =
+    (opt(key) as? String)?.takeIf(String::isNotBlank)
 
 private fun JSONObject.rows(key: String) = optJSONArray(key)?.objects().orEmpty()
 

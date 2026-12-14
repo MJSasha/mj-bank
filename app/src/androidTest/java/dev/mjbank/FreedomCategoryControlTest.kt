@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -17,19 +18,25 @@ import java.time.LocalDate
 class FreedomCategoryControlTest {
     @get:Rule val compose = createComposeRule()
 
+    private val catalog = mapOf(
+        "meal" to ZenCategory("Eating out", icon = "1002_diningroom", color = 0xffd68d59.toInt()),
+        "shop" to ZenCategory("Groceries", parentId = "meal", icon = "1001_bunch_ingredients", color = 0xff6fab7e.toInt()),
+    )
+
     @Test fun historySuggestionCanBeChangedOrCleared() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val uncategorized = context.getString(R.string.uncategorized)
         val choice = mutableStateOf(FreedomCategoryChoice("meal", FreedomCategorySource.History))
         compose.setContent {
             BankTheme("dark") {
-                FreedomCategoryControl(choice.value, mapOf("meal" to "Eating out", "shop" to "Groceries"), enabled = true) {
+                FreedomCategoryControl(choice.value, catalog, enabled = true) {
                     choice.value = FreedomCategoryChoice(it, FreedomCategorySource.Manual)
                 }
             }
         }
         compose.onNodeWithText(context.getString(R.string.merchant_history)).assertIsDisplayed()
         compose.onNodeWithText("Eating out").performClick()
+        compose.onNodeWithText(context.getString(R.string.search_categories)).performTextInput("grocer")
         compose.onNodeWithText("Groceries").performClick()
         compose.onNodeWithText("Groceries").assertIsDisplayed()
         compose.onNodeWithText("Groceries").performClick()
@@ -44,7 +51,6 @@ class FreedomCategoryControlTest {
             override fun getSharedPreferences(name: String, mode: Int) = base.getSharedPreferences(prefsName, mode)
         }
         val purchase = FreedomPurchase("test-purchase", "Test", FreedomAmount(BigDecimal.TEN, "KZT"), 0, LocalDate.now())
-        val catalog = mapOf("meal" to "Eating out", "shop" to "Groceries")
         val suggestion = FreedomCategoryChoice("meal", FreedomCategorySource.History)
         base.deleteSharedPreferences(prefsName)
         try {
@@ -58,7 +64,7 @@ class FreedomCategoryControlTest {
             compose.setContent {
                 BankTheme("dark") {
                     FreedomCategoryControl(choice.value, categories.value, enabled = true) { id ->
-                        inbox.setReviewCategory(purchase.id, id, id?.let(catalog::get))
+                        inbox.setReviewCategory(purchase.id, id, catalog[id]?.title)
                         choice.value = requireNotNull(reopenChoice())
                     }
                 }
