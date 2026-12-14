@@ -32,7 +32,7 @@ class BankFlowTest {
         app.onNodeWithText(text(R.string.settings)).assertIsDisplayed()
         app.onNodeWithContentDescription("Поиск вкладов").assertDoesNotExist()
         app.onNodeWithText(text(R.string.updates)).performScrollTo().performClick()
-        app.onNodeWithText(text(dev.mjbase.ui.R.string.mj_update_check)).performScrollTo().assertIsDisplayed()
+        assertUpdatesPage()
         val preferences = app.activity.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE)
         val automaticBefore = preferences.getBoolean("automatic", true)
         val automatic = app.onNodeWithText(text(dev.mjbase.ui.R.string.mj_update_automatic))
@@ -142,7 +142,14 @@ class BankFlowTest {
         app.onNodeWithContentDescription(text(R.string.back)).performClick()
 
         app.onNodeWithText(text(R.string.updates)).performScrollTo().performClick()
-        app.onNodeWithText(text(dev.mjbase.ui.R.string.mj_update_check)).performScrollTo().assertIsDisplayed()
+        assertUpdatesPage()
+    }
+
+    private fun assertUpdatesPage() {
+        app.onNode(
+            hasText(text(dev.mjbase.ui.R.string.mj_update_installed)) or
+                hasText(text(dev.mjbase.ui.R.string.mj_update_available)),
+        ).assertIsDisplayed()
     }
 
     private fun add(name: String, country: String, query: String, bank: String, amount: String, first: Boolean = false) {
