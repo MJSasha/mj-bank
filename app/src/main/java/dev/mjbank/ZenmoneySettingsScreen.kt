@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,6 +24,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.mjbase.ui.MjPreferenceCard
+import dev.mjbase.ui.MjPreferenceToggle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,8 +57,8 @@ internal fun ZenmoneySettingsScreen(
         Header(back, parent)
         PageBody(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 620.dp).imePadding()) {
             Heading(stringResource(R.string.zenmoney))
-            SettingsGroup {
-                SettingsToggle(stringResource(R.string.zenmoney_enable_sync), enabled, changeEnabled)
+            MjPreferenceCard(stringResource(R.string.connection_settings), Icons.Outlined.Sync) {
+                MjPreferenceToggle(stringResource(R.string.zenmoney_enable_sync), enabled, changeEnabled)
             }
             if (enabled) ZenmoneyConnectionSettings(onAccountChanged)
         }

@@ -129,6 +129,22 @@ class BankFlowTest {
         app.onNodeWithText(text(R.string.zenmoney_sync_disabled)).assertIsDisplayed()
     }
 
+    @Test fun preferenceCardsOpenAppearanceAndUpdates() {
+        app.waitUntil(8_000) { app.onAllNodesWithTag("startup-banner").fetchSemanticsNodes().isEmpty() }
+        app.onNodeWithContentDescription(text(R.string.settings)).performClick()
+        app.onNodeWithText(text(R.string.settings_app)).assertIsDisplayed()
+        app.onNodeWithText(text(R.string.settings_integrations)).performScrollTo().assertIsDisplayed()
+
+        app.onNodeWithText(text(R.string.theme)).performScrollTo().performClick()
+        app.onNodeWithText(text(R.string.settings_color_scheme)).assertIsDisplayed()
+        app.onNodeWithText(text(R.string.theme_light)).performScrollTo().performClick().assertIsSelected()
+        app.onNodeWithText(text(R.string.theme_system)).performScrollTo().performClick().assertIsSelected()
+        app.onNodeWithContentDescription(text(R.string.back)).performClick()
+
+        app.onNodeWithText(text(R.string.updates)).performScrollTo().performClick()
+        app.onNodeWithText(text(dev.mjbase.ui.R.string.mj_update_check)).performScrollTo().assertIsDisplayed()
+    }
+
     private fun add(name: String, country: String, query: String, bank: String, amount: String, first: Boolean = false) {
         if (first) app.onNodeWithText(text(R.string.add_deposit)).performScrollTo().performClick()
         else app.onNodeWithContentDescription(text(R.string.add_deposit)).performClick()

@@ -204,6 +204,9 @@
     <string name="selected_without_category">"Выбранные строки будут записаны без категории."</string>
     <string name="sent_count">"Отправлено · %1$d"</string>
     <string name="settings">"Настройки"</string>
+    <string name="settings_app">"Приложение"</string>
+    <string name="settings_integrations">"Интеграции"</string>
+    <string name="settings_color_scheme">"Цветовая схема"</string>
     <string name="statement_count">"Строк в выписке: %1$d"</string>
     <string name="statement_debit">"Списание из выписки"</string>
     <string name="statement_no_supported_rows">"В PDF не найдены конвертации или карточные списания Freedom Banker."</string>

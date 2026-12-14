@@ -3,17 +3,19 @@ package dev.mjbank
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.mjbase.ui.MjPreferenceCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,7 +53,7 @@ internal fun StorageSettingsScreen(back: () -> Unit) {
         Header(back, stringResource(R.string.settings))
         PageBody(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 620.dp)) {
             Heading(stringResource(R.string.storage_and_cache))
-            StorageCard(stringResource(R.string.freedom_history_cache)) {
+            StorageCard(stringResource(R.string.freedom_history_cache), Icons.Outlined.Storage) {
                 val size = usage?.let { Formatter.formatShortFileSize(context, it.bytes) }
                 Text(size ?: stringResource(R.string.loading), style = MaterialTheme.typography.headlineSmall)
                 Hint(stringResource(R.string.freedom_history_sources))
@@ -60,7 +62,7 @@ internal fun StorageSettingsScreen(back: () -> Unit) {
                     Text(stringResource(R.string.freedom_history_clear))
                 }
             }
-            StorageCard(stringResource(R.string.freedom_history_retention)) {
+            StorageCard(stringResource(R.string.freedom_history_retention), Icons.Outlined.History) {
                 FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     freedomHistoryOptions.forEach { option ->
                         FilterChip(
@@ -107,11 +109,8 @@ internal fun StorageSettingsScreen(back: () -> Unit) {
 }
 
 @Composable
-private fun StorageCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Panel {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            content()
-        }
+private fun StorageCard(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    MjPreferenceCard(title, icon) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }

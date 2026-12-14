@@ -204,6 +204,9 @@
     <string name="selected_without_category">"Selected rows will be saved without a category."</string>
     <string name="sent_count">"Sent · %1$d"</string>
     <string name="settings">"Settings"</string>
+    <string name="settings_app">"App"</string>
+    <string name="settings_integrations">"Integrations"</string>
+    <string name="settings_color_scheme">"Color scheme"</string>
     <string name="statement_count">"Statement rows: %1$d"</string>
     <string name="statement_debit">"Statement debit"</string>
     <string name="statement_no_supported_rows">"The PDF contains no supported Freedom Banker currency conversions or card debits."</string>
