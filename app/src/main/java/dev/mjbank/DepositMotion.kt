@@ -5,8 +5,6 @@ import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,11 +15,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-private val cardEasing = CubicBezierEasing(.42f, 0f, .58f, 1f)
+internal val DepositPrototypeEaseInOut = CubicBezierEasing(.42f, 0f, .58f, 1f)
+private val dissolveEasing = CubicBezierEasing(0f, 0f, .58f, 1f)
+private const val DepositOpenMillis = 300
+private const val DepositReturnMillis = 200
+private const val DepositDissolveMillis = 170
 
-internal data class DepositMotion(val container: Modifier, val badge: Modifier, val amount: Modifier) {
+internal data class DepositMotion(
+    val container: Modifier,
+    val bank: Modifier,
+    val badge: Modifier,
+    val amount: Modifier,
+) {
     companion object {
-        val None = DepositMotion(Modifier, Modifier, Modifier)
+        val None = DepositMotion(Modifier, Modifier, Modifier, Modifier)
     }
 }
 
@@ -41,32 +48,32 @@ internal fun DepositScreens(
                 val fromCarousel = targetState == carouselDetailRoute && initialState == null && targetState != null
                 val toCarousel = initialState == carouselDetailRoute && targetState == null && initialState != null
                 val duration = when {
-                    fromCarousel -> 300
-                    toCarousel -> 200
-                    else -> 170
+                    fromCarousel -> DepositOpenMillis
+                    toCarousel -> DepositReturnMillis
+                    else -> DepositDissolveMillis
                 }
-                val delay = if (fromCarousel || toCarousel) duration / 5 else 0
-                fadeIn(tween(duration - delay, delayMillis = delay, easing = LinearOutSlowInEasing)) togetherWith
-                    fadeOut(tween(if (delay == 0) duration else duration / 2, easing = FastOutSlowInEasing))
+                val easing = if (fromCarousel || toCarousel) DepositPrototypeEaseInOut else dissolveEasing
+                fadeIn(tween(duration, easing = easing)) togetherWith fadeOut(tween(duration, easing = easing))
             },
             label = "Deposit navigation",
         ) { screen ->
             val visibility = this
-            val duration = if (route == null) 200 else 300
+            val duration = if (route == null) DepositReturnMillis else DepositOpenMillis
 
             @Composable
             fun bounds(key: String, part: String, overlayOrder: Float = 0f): Modifier = Modifier.sharedBounds(
                 rememberSharedContentState(key to part),
                 animatedVisibilityScope = visibility,
-                boundsTransform = BoundsTransform { _, _ -> tween(duration, easing = cardEasing) },
-                enter = fadeIn(tween(duration / 2, delayMillis = duration / 4)),
-                exit = fadeOut(tween(duration / 2, delayMillis = duration / 5)),
+                boundsTransform = BoundsTransform { _, _ -> tween(duration, easing = DepositPrototypeEaseInOut) },
+                enter = fadeIn(tween(duration, easing = DepositPrototypeEaseInOut)),
+                exit = fadeOut(tween(duration, easing = DepositPrototypeEaseInOut)),
                 zIndexInOverlay = overlayOrder,
             )
 
             @Composable
             fun motion(key: String): DepositMotion = if (key == carouselDetailRoute) {
-                DepositMotion(bounds(key, "card"), bounds(key, "badge", 1f), bounds(key, "amount", 1f))
+                DepositMotion(bounds(key, "card"), bounds(key, "bank", 1f),
+                    bounds(key, "badge", 1f), bounds(key, "amount", 1f))
             } else DepositMotion.None
 
             Box(Modifier.fillMaxSize().background(colors.background)) {

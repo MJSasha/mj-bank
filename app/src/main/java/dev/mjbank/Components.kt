@@ -46,8 +46,8 @@ internal val colors @Composable get() = MaterialTheme.colorScheme
     MjSectionTitle(text, Modifier.padding(top = 9.dp), action = trailing?.let { { Hint(it) } })
 }
 
-@Composable internal fun Hint(text: String) {
-    Text(text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+@Composable internal fun Hint(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable internal fun Panel(content: @Composable ColumnScope.() -> Unit) {

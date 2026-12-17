@@ -84,6 +84,9 @@ class BankFlowTest {
         val thirdPage = text(R.string.carousel_position, 3, 3)
         app.onNodeWithContentDescription(thirdPage).performScrollTo().performClick().assertIsSelected()
         carouselIndicator.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, thirdPage))
+        val middleDot = app.onNodeWithContentDescription(text(R.string.carousel_position, 2, 3))
+        middleDot.performTouchInput { click(center) }.assertIsSelected()
+        app.onNodeWithContentDescription(thirdPage).performClick().assertIsSelected()
         val thirdDeposit = activeDeposits(Portfolio(app.activity.applicationContext).deposits)[2]
         app.onNode(hasText(thirdDeposit.terms.money) and hasAnyAncestor(hasTestTag("maturity-carousel")))
             .performScrollTo().performClick()

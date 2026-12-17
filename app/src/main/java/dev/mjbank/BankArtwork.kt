@@ -3,16 +3,16 @@ package dev.mjbank
 import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
@@ -40,8 +41,11 @@ import androidx.compose.ui.unit.dp
 import dev.mjbase.ui.MjDefaults
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.abs
 
 private data class BankArtwork(val mark: Bitmap?, val color: Color?)
+
+private const val CarouselPageMillis = 230
 
 private val bankColors = mapOf(
     "ru-tbank" to Color(0xFFFFDD2D),
@@ -120,86 +124,109 @@ internal fun MaturityCarousel(
 ) {
     val ordered = remember(deposits, today) { deposits.sortedBy { it.terms.due < today }.take(3) }
     val pager = rememberPagerState { ordered.size }
-    SectionTitle(stringResource(R.string.maturity_title))
-    HorizontalPager(
-        state = pager,
-        modifier = Modifier.fillMaxWidth().testTag("maturity-carousel"),
-        contentPadding = PaddingValues(end = if (ordered.size > 1 && LocalConfiguration.current.fontScale < 1.5f) 34.dp else 0.dp),
-        pageSpacing = 8.dp,
-        key = { ordered[it].id },
-    ) { index ->
-        val deposit = ordered[index]
-        val motion = cardMotion(deposit)
-        val artwork = rememberBankArtwork(deposit.bank)
-        val container = lerp(artwork.color ?: colors.primary, colors.surface, .16f)
-        val darkInk = container.luminance() > .179f
-        val ink = if (darkInk) Color.Black else Color.White
-        val logoTile = if (darkInk) Color.White.copy(alpha = .35f).compositeOver(container)
-            else Color.White.copy(alpha = .92f).compositeOver(container)
-        Surface(
-            onClick = { open(deposit) }, modifier = Modifier.fillMaxWidth().then(motion.container),
-            color = container, contentColor = ink, shape = MaterialTheme.shapes.medium,
-        ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(deposit.bank.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text(deposit.terms.due.label(if (deposit.terms.due.year == today.year) "d MMMM" else "d MMM yyyy"),
-                            style = MaterialTheme.typography.headlineMedium)
+    Column {
+        SectionTitle(stringResource(R.string.maturity_title))
+        Spacer(Modifier.height(10.dp))
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.fillMaxWidth().testTag("maturity-carousel"),
+            contentPadding = PaddingValues(end = if (ordered.size > 1 && LocalConfiguration.current.fontScale < 1.5f) 34.dp else 0.dp),
+            pageSpacing = 8.dp,
+            flingBehavior = PagerDefaults.flingBehavior(
+                state = pager,
+                snapAnimationSpec = tween(CarouselPageMillis, easing = DepositPrototypeEaseInOut),
+            ),
+            key = { ordered[it].id },
+        ) { index ->
+            val deposit = ordered[index]
+            val motion = cardMotion(deposit)
+            val artwork = rememberBankArtwork(deposit.bank)
+            val container = lerp(artwork.color ?: colors.primary, colors.surface, .16f)
+            val darkInk = container.luminance() > .179f
+            val ink = if (darkInk) Color.Black else Color.White
+            val logoTile = if (darkInk) Color.White.copy(alpha = .35f).compositeOver(container)
+                else Color.White.copy(alpha = .92f).compositeOver(container)
+            Surface(
+                onClick = { open(deposit) }, modifier = Modifier.fillMaxWidth().then(motion.container),
+                color = container, contentColor = ink, shape = MaterialTheme.shapes.medium,
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(deposit.bank.name, motion.bank, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(deposit.terms.due.label(if (deposit.terms.due.year == today.year) "d MMMM" else "d MMM yyyy"),
+                                style = MaterialTheme.typography.headlineMedium)
+                        }
+                        BankBadge(deposit.bank, artwork, 52, logoTile, motion.badge)
                     }
-                    BankBadge(deposit.bank, artwork, 52, logoTile, motion.badge)
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(dueLabel(deposit.terms.due, today), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                        Text(deposit.terms.money, motion.amount, textAlign = TextAlign.End,
-                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(dueLabel(deposit.terms.due, today), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                            Text(deposit.terms.money, motion.amount, textAlign = TextAlign.End,
+                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
                     }
-                    Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
                 }
             }
         }
+        if (ordered.size > 1) {
+            Spacer(Modifier.height(1.dp))
+            MaturityPageIndicator(pager, ordered.size)
+        }
     }
-    if (ordered.size > 1) {
-        val scope = rememberCoroutineScope()
-        val currentPage = pager.currentPage.coerceAtMost(ordered.lastIndex)
-        val pageLabel = stringResource(R.string.carousel_pages)
-        val position = stringResource(R.string.carousel_position, currentPage + 1, ordered.size)
-        Row(
-            Modifier.fillMaxWidth().testTag("maturity-carousel-indicator").selectableGroup().semantics {
-                contentDescription = pageLabel
-                stateDescription = position
-            },
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            repeat(ordered.size) { index ->
-                val selected = index == currentPage
-                val label = stringResource(R.string.carousel_position, index + 1, ordered.size)
-                val inward = if (ordered.size == 2) 16.dp else 20.dp
-                val dotOffset = when (index) {
-                    0 -> inward
-                    ordered.lastIndex -> -inward
-                    else -> 0.dp
-                }
-                val color by animateColorAsState(
-                    if (selected) colors.primary else colors.outline,
-                    tween(150),
-                    label = "Maturity page indicator",
-                )
-                Box(
-                    Modifier.size(MjDefaults.minimumTarget).clip(CircleShape)
-                        .selectable(selected, role = Role.Tab) {
-                            scope.launch {
-                                if (ValueAnimator.areAnimatorsEnabled()) pager.animateScrollToPage(index)
-                                else pager.scrollToPage(index)
-                            }
+}
+
+@Composable
+private fun MaturityPageIndicator(pager: PagerState, pageCount: Int) {
+    val scope = rememberCoroutineScope()
+    val currentPage = pager.currentPage.coerceIn(0, pageCount - 1)
+    val pageLabel = stringResource(R.string.carousel_pages)
+    val position = stringResource(R.string.carousel_position, currentPage + 1, pageCount)
+    val activeColor = colors.primary
+    val inactiveColor = if (colors.background.luminance() > .5f) Color(0xFF738299) else colors.outline
+
+    Row(
+        Modifier.fillMaxWidth().testTag("maturity-carousel-indicator").selectableGroup().semantics {
+            contentDescription = pageLabel
+            stateDescription = position
+        },
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        repeat(pageCount) { index ->
+            val label = stringResource(R.string.carousel_position, index + 1, pageCount)
+            val dotSpacing = 12.dp
+            val inward = (MjDefaults.minimumTarget - dotSpacing) / 2
+            val targetWidth = if (index == 0 || index == pageCount - 1) MjDefaults.minimumTarget else dotSpacing
+            val dotOffset = when (index) {
+                0 -> inward
+                pageCount - 1 -> -inward
+                else -> 0.dp
+            }
+            Box(
+                Modifier.width(targetWidth).height(44.dp)
+                    .selectable(
+                        selected = index == currentPage,
+                        interactionSource = null,
+                        indication = null,
+                        role = Role.Tab,
+                    ) {
+                        scope.launch {
+                            if (ValueAnimator.areAnimatorsEnabled()) {
+                                pager.animateScrollToPage(
+                                    index, animationSpec = tween(CarouselPageMillis, easing = DepositPrototypeEaseInOut),
+                                )
+                            } else pager.scrollToPage(index)
                         }
-                        .semantics { contentDescription = label },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.offset(x = dotOffset).size(6.dp).background(color, CircleShape))
-                }
+                    }
+                    .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.offset(x = dotOffset).size(6.dp).drawBehind {
+                    val distance = abs(index - (pager.currentPage + pager.currentPageOffsetFraction))
+                    drawCircle(lerp(inactiveColor, activeColor, (1f - distance).coerceIn(0f, 1f)))
+                })
             }
         }
     }
