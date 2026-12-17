@@ -1,12 +1,17 @@
 package dev.mjbank
 
+import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,12 +30,14 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 private data class BankArtwork(val mark: Bitmap?, val color: Color?)
@@ -104,7 +111,12 @@ private fun BankBadge(bank: Bank, artwork: BankArtwork, size: Int, tile: Color) 
 }
 
 @Composable
-internal fun MaturityCarousel(deposits: List<Deposit>, today: LocalDate, open: (Deposit) -> Unit) {
+internal fun MaturityCarousel(
+    deposits: List<Deposit>,
+    today: LocalDate,
+    open: (Deposit) -> Unit,
+    cardModifier: @Composable (Deposit) -> Modifier,
+) {
     val ordered = remember(deposits, today) { deposits.sortedBy { it.terms.due < today }.take(3) }
     val pager = rememberPagerState { ordered.size }
     SectionTitle(stringResource(R.string.maturity_title))
@@ -123,7 +135,7 @@ internal fun MaturityCarousel(deposits: List<Deposit>, today: LocalDate, open: (
         val logoTile = if (darkInk) Color.White.copy(alpha = .35f).compositeOver(container)
             else Color.White.copy(alpha = .92f).compositeOver(container)
         Surface(
-            onClick = { open(deposit) }, modifier = Modifier.fillMaxWidth(),
+            onClick = { open(deposit) }, modifier = Modifier.fillMaxWidth().then(cardModifier(deposit)),
             color = container, contentColor = ink, shape = MaterialTheme.shapes.medium,
         ) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -146,19 +158,38 @@ internal fun MaturityCarousel(deposits: List<Deposit>, today: LocalDate, open: (
         }
     }
     if (ordered.size > 1) {
+        val scope = rememberCoroutineScope()
         val currentPage = pager.currentPage.coerceAtMost(ordered.lastIndex)
         val pageLabel = stringResource(R.string.carousel_pages)
         val position = stringResource(R.string.carousel_position, currentPage + 1, ordered.size)
         Row(
-            Modifier.fillMaxWidth().padding(top = 10.dp).testTag("maturity-carousel-indicator").semantics {
+            Modifier.fillMaxWidth().testTag("maturity-carousel-indicator").selectableGroup().semantics {
                 contentDescription = pageLabel
                 stateDescription = position
             },
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
             repeat(ordered.size) { index ->
-                val color = if (index == currentPage) colors.primary else colors.outline
-                Box(Modifier.size(6.dp).background(color, CircleShape))
+                val selected = index == currentPage
+                val label = stringResource(R.string.carousel_position, index + 1, ordered.size)
+                val color by animateColorAsState(
+                    if (selected) colors.primary else colors.outline,
+                    tween(150),
+                    label = "Maturity page indicator",
+                )
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape)
+                        .selectable(selected, role = Role.Tab) {
+                            scope.launch {
+                                if (ValueAnimator.areAnimatorsEnabled()) pager.animateScrollToPage(index)
+                                else pager.scrollToPage(index)
+                            }
+                        }
+                        .semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(6.dp).background(color, CircleShape))
+                }
             }
         }
     }

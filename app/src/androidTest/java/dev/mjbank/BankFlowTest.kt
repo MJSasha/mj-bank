@@ -81,6 +81,22 @@ class BankFlowTest {
             .performTouchInput { swipeLeft(width * .8f, width * .2f) }
         carouselIndicator.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, text(R.string.carousel_position, 2, 3)))
         app.onNodeWithText(text(R.string.carousel_position, 2, 3)).assertDoesNotExist()
+        val thirdPage = text(R.string.carousel_position, 3, 3)
+        app.onNodeWithContentDescription(thirdPage).performScrollTo().performClick().assertIsSelected()
+        carouselIndicator.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, thirdPage))
+        val thirdDeposit = activeDeposits(Portfolio(app.activity.applicationContext).deposits)[2]
+        app.onNode(hasText(thirdDeposit.terms.money) and hasAnyAncestor(hasTestTag("maturity-carousel")))
+            .performScrollTo().performClick()
+        app.onNodeWithText(thirdDeposit.name).assertIsDisplayed()
+        app.onNodeWithText(text(R.string.device_time)).performScrollTo().performClick()
+        val reminders = app.onNodeWithText(text(R.string.notify))
+        reminders.assertIsOn().performClick().assertIsOff()
+        app.onNodeWithText(text(R.string.reminders_off)).assertExists()
+        app.onNodeWithContentDescription(text(R.string.back)).performClick()
+        app.onNodeWithText(text(R.string.reminders_off)).assertExists()
+        app.onNodeWithContentDescription(text(R.string.back)).performClick()
+        carouselIndicator.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, thirdPage))
+
         app.onNodeWithText(amount("450049.30")).performScrollTo().assertIsDisplayed()
         app.onNodeWithText(amount("1200000")).assertExists()
         app.onNodeWithText(amount("240000")).assertExists()

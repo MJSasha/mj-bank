@@ -1,6 +1,7 @@
 package dev.mjbank
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -12,6 +13,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -161,6 +176,10 @@ private val stringListSaver = listSaver<List<String>, String>(
     restore = { routes -> routes.filterNot { it == "compare" || it.startsWith("offer/") || it.startsWith("date/") } },
 )
 
+private fun isReminderRouteFor(detail: String?, reminder: String?): Boolean =
+    detail?.startsWith("detail/") == true && reminder == "reminder/${detail.substringAfter('/')}"
+
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun BankApp(portfolio: Portfolio, updates: MjUpdateManager, startupVisible: Boolean, today: LocalDate, request: String?, onRequestHandled: () -> Unit,
     allowed: Boolean, askNotifications: () -> Unit, openNotificationSettings: () -> Unit,
@@ -169,6 +188,7 @@ private fun BankApp(portfolio: Portfolio, updates: MjUpdateManager, startupVisib
     val page = savedPage.takeIf { restored -> destinations.any { it.id == restored } } ?: "home"
     var stack by rememberSaveable(stateSaver = stringListSaver) { mutableStateOf(emptyList()) }
     val route = stack.lastOrNull()
+    var carouselDetailRoute by rememberSaveable { mutableStateOf<String?>(null) }
     var closing by rememberSaveable { mutableStateOf(false) }
     val holder = rememberSaveableStateHolder()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -179,9 +199,12 @@ private fun BankApp(portfolio: Portfolio, updates: MjUpdateManager, startupVisib
     LaunchedEffect(freedom, today) {
         withContext(Dispatchers.IO) { freedom.pruneHistory(today) }
     }
-    fun push(to: String) {
+    fun push(to: String, fromCarousel: Boolean = false) {
         keyboard?.hide()
-        if (route != to) stack = stack + to
+        if (route != to) {
+            if (to.startsWith("detail/")) carouselDetailRoute = to.takeIf { fromCarousel }
+            stack = stack + to
+        }
     }
     fun addDeposit() = push("new/${java.util.UUID.randomUUID()}")
     fun back() {
@@ -193,6 +216,7 @@ private fun BankApp(portfolio: Portfolio, updates: MjUpdateManager, startupVisib
         keyboard?.hide()
         stack.forEach(holder::removeState)
         stack = emptyList()
+        carouselDetailRoute = null
         savedPage = to
     }
     LaunchedEffect(request) {
@@ -224,14 +248,18 @@ private fun BankApp(portfolio: Portfolio, updates: MjUpdateManager, startupVisib
             Modifier.mjDestinationSwipe(destinations.map { it.id }, page, LocalLayoutDirection.current,
                 WindowInsets.systemGestures, motion.onSwipe)
         } else Modifier
-        val deposit = route?.substringAfter('/')?.let { id -> portfolio.deposits.find { it.id == id } }
         val wideDetail = wide && route?.startsWith("detail/") == true && page == "home"
 
-        @Composable fun Root() {
+        @Composable fun Root(maturityCardModifier: @Composable (Deposit) -> Modifier = { Modifier }) {
             holder.SaveableStateProvider(page) {
                 when (page) {
-                    "home" -> PortfolioScreen(portfolio, today, ::addDeposit, { push("detail/${it.id}") },
-                        { push("archive") })
+                    "home" -> PortfolioScreen(
+                        portfolio, today, ::addDeposit,
+                        open = { push("detail/${it.id}") },
+                        openMaturity = { push("detail/${it.id}", fromCarousel = true) },
+                        archive = { push("archive") },
+                        maturityCardModifier = maturityCardModifier,
+                    )
                     "zenmoney" -> if (freedomEnabled) {
                         FreedomScreen(sharedStatement, onStatementHandled, freedomDraft, { push("freedom") })
                     } else {
@@ -246,9 +274,10 @@ private fun BankApp(portfolio: Portfolio, updates: MjUpdateManager, startupVisib
                 }
             }
         }
-        @Composable fun Details(current: String) {
+        @Composable fun Details(current: String, summaryModifier: Modifier = Modifier) {
             holder.SaveableStateProvider(current) {
                 val destination = current.substringBefore('/')
+                val deposit = portfolio.deposits.find { it.id == current.substringAfter('/') }
                 when (destination) {
                     "new", "edit", "renew" -> DepositEditor(deposit.takeUnless { destination == "new" }, destination == "renew", portfolio, today, ::back) {
                         val saved = if (destination == "new") portfolio.create(it) else it.also(portfolio::save)
@@ -258,13 +287,14 @@ private fun BankApp(portfolio: Portfolio, updates: MjUpdateManager, startupVisib
                     }
                     "detail" -> if (deposit != null) {
                         DepositDetail(deposit, today, ::back, { push("edit/${deposit.id}") }, { push("reminder/${deposit.id}") },
-                            { closing = true }, { push("renew/${deposit.id}") })
+                            { closing = true }, { push("renew/${deposit.id}") }, summaryModifier)
                         if (closing) CloseDialog(deposit, today, { closing = false }) {
                             closing = false
                             portfolio.save(deposit.copy(closed = it))
                             stack.forEach(holder::removeState)
                             stack = listOf("archive")
                             savedPage = "home"
+                            carouselDetailRoute = null
                         }
                     }
                     "reminder" -> if (deposit != null) ReminderEditor(stringResource(R.string.deposit), "${deposit.bank.name} · ${deposit.name}",
@@ -306,7 +336,64 @@ private fun BankApp(portfolio: Portfolio, updates: MjUpdateManager, startupVisib
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().then(gesture)) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        if (route == null || wideDetail) {
+                        if (!wide && ValueAnimator.areAnimatorsEnabled()) {
+                            val entranceOffset = with(LocalDensity.current) { 8.dp.roundToPx() }
+                            SharedTransitionLayout(Modifier.fillMaxSize()) {
+                                AnimatedContent(
+                                    targetState = route,
+                                    modifier = Modifier.fillMaxSize(),
+                                    transitionSpec = {
+                                        val detail = initialState ?: targetState
+                                        val portfolioTransition = page == "home" &&
+                                            (initialState == null || targetState == null) &&
+                                            detail?.startsWith("detail/") == true
+                                        val reminderTransition = isReminderRouteFor(initialState, targetState) ||
+                                            isReminderRouteFor(targetState, initialState)
+                                        when {
+                                            portfolioTransition || reminderTransition -> {
+                                                val duration = when {
+                                                    !portfolioTransition || detail != carouselDetailRoute -> 170
+                                                    targetState == null -> 200
+                                                    else -> 300
+                                                }
+                                                val handoff = duration * 2 / 5
+                                                fadeIn(
+                                                    tween(duration - handoff, delayMillis = handoff, easing = LinearOutSlowInEasing)
+                                                ) togetherWith fadeOut(tween(duration / 2, easing = LinearEasing))
+                                            }
+                                            targetState != null -> (
+                                                fadeIn(tween(220, easing = LinearOutSlowInEasing), initialAlpha = .82f) +
+                                                    slideInVertically(tween(220, easing = LinearOutSlowInEasing)) { entranceOffset }
+                                                ) togetherWith ExitTransition.None
+                                            else -> EnterTransition.None togetherWith ExitTransition.None
+                                        }
+                                    },
+                                    label = "Bank screen",
+                                ) { screen ->
+                                    val visibility = this
+                                    val duration = if (route == null) 200 else 300
+                                    val handoff = duration * 2 / 5
+                                    @Composable fun sharedSummary(key: String): Modifier = Modifier.sharedBounds(
+                                        rememberSharedContentState(key),
+                                        animatedVisibilityScope = visibility,
+                                        boundsTransform = BoundsTransform { _, _ -> tween(duration, easing = FastOutSlowInEasing) },
+                                        enter = fadeIn(tween(duration - handoff, delayMillis = handoff, easing = LinearOutSlowInEasing)),
+                                        exit = fadeOut(tween(handoff, delayMillis = duration / 4, easing = LinearEasing)),
+                                    )
+                                    if (screen == null) {
+                                        Box(Modifier.fillMaxSize().then(motion.contentModifier)) {
+                                            Root { deposit ->
+                                                val key = "detail/${deposit.id}"
+                                                if (key == carouselDetailRoute) sharedSummary(key) else Modifier
+                                            }
+                                        }
+                                    } else {
+                                        val summary = if (screen == carouselDetailRoute) sharedSummary(screen) else Modifier
+                                        Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) { Details(screen, summary) }
+                                    }
+                                }
+                            }
+                        } else if (route == null || wideDetail) {
                             Row(Modifier.fillMaxSize()) {
                                 Box(Modifier.weight(1f).fillMaxHeight().then(motion.contentModifier)) { Root() }
                                 if (wideDetail) {

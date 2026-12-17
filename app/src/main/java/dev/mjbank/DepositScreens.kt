@@ -1,5 +1,16 @@
 package dev.mjbank
 
+import android.animation.ValueAnimator
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -58,8 +69,15 @@ private fun payoutLabel(value: String): String =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PortfolioScreen(portfolio: Portfolio, today: LocalDate, add: () -> Unit, open: (Deposit) -> Unit,
-    archive: () -> Unit) {
+internal fun PortfolioScreen(
+    portfolio: Portfolio,
+    today: LocalDate,
+    add: () -> Unit,
+    open: (Deposit) -> Unit,
+    openMaturity: (Deposit) -> Unit,
+    archive: () -> Unit,
+    maturityCardModifier: @Composable (Deposit) -> Modifier,
+) {
     val active = activeDeposits(portfolio.deposits)
     val closed = portfolio.deposits.count { it.closed != null }
     Column(Modifier.fillMaxSize()) {
@@ -90,7 +108,7 @@ internal fun PortfolioScreen(portfolio: Portfolio, today: LocalDate, add: () -> 
                     MjAction(stringResource(R.string.add_deposit), add)
                 }
             } else {
-                MaturityCarousel(active, today, open)
+                MaturityCarousel(active, today, openMaturity, maturityCardModifier)
                 SectionTitle(stringResource(R.string.deposit_balances))
                 val totals = currencyTotals(active).toList().sortedBy { currencies.keys.indexOf(it.first) }
                 FlowRow(
@@ -152,7 +170,7 @@ internal fun DepositRow(deposit: Deposit, today: LocalDate, onClick: () -> Unit)
 
 @Composable
 internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit, edit: () -> Unit, reminders: () -> Unit,
-    close: () -> Unit, renew: () -> Unit) {
+    close: () -> Unit, renew: () -> Unit, summaryModifier: Modifier = Modifier) {
     val terms = deposit.terms
     val days = ChronoUnit.DAYS.between(terms.opened, terms.due)
     val elapsed = ChronoUnit.DAYS.between(terms.opened, deposit.closed ?: today).coerceIn(0, days)
@@ -161,9 +179,11 @@ internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit,
             if (deposit.closed == null) IconButton(edit) { Icon(Icons.Outlined.Edit, stringResource(R.string.edit)) }
         }
         PageBody {
-            BankLine(deposit.bank)
-            Heading(deposit.name)
-            Text(terms.money, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Column(summaryModifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BankLine(deposit.bank)
+                Heading(deposit.name)
+                Text(terms.money, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            }
             Panel {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (deposit.closed == null) stringResource(R.string.due_on, terms.due.label("d MMMM yyyy")) else stringResource(R.string.closed_on, deposit.closed.label("d MMMM yyyy")),
@@ -446,6 +466,17 @@ internal fun ReminderEditor(parent: String, subtitle: String, settings: Reminder
     val now = Instant.now()
     val zone = ZoneId.systemDefault()
     val next = deposit?.copy(reminders = settings)?.let { reminderEvents(it, zone).firstOrNull { event -> event.at > now } }
+    val motionMillis = if (ValueAnimator.areAnimatorsEnabled()) 150 else 0
+    val optionColor by animateColorAsState(
+        if (settings.enabled) colors.onSurface else colors.onSurfaceVariant,
+        tween(motionMillis),
+        label = "Reminder option text",
+    )
+    val checkColor by animateColorAsState(
+        if (settings.enabled) colors.primary else colors.onSurfaceVariant,
+        tween(motionMillis),
+        label = "Reminder check mark",
+    )
     Column {
         Header(back, parent)
         PageBody {
@@ -453,8 +484,18 @@ internal fun ReminderEditor(parent: String, subtitle: String, settings: Reminder
             if (subtitle.isNotBlank()) Hint(subtitle)
             SectionTitle(stringResource(R.string.closure_reminders))
             Panel { SettingsToggle(stringResource(R.string.notify), settings.enabled, { onChange(settings.copy(enabled = it)) }) }
-            if (settings.enabled && !allowed && openPermission != null) {
-                NativeCard(openPermission) { InfoRow(stringResource(R.string.notification_permission_missing), stringResource(R.string.android_settings)) }
+            if (!allowed && openPermission != null) {
+                AnimatedVisibility(
+                    visible = settings.enabled,
+                    enter = if (motionMillis == 0) EnterTransition.None
+                        else fadeIn(tween(motionMillis)) + expandVertically(tween(motionMillis), expandFrom = Alignment.Top),
+                    exit = if (motionMillis == 0) ExitTransition.None
+                        else fadeOut(tween(motionMillis)) + shrinkVertically(tween(motionMillis), shrinkTowards = Alignment.Top),
+                ) {
+                    NativeCard(openPermission) {
+                        InfoRow(stringResource(R.string.notification_permission_missing), stringResource(R.string.android_settings))
+                    }
+                }
             }
             SectionTitle(stringResource(R.string.reminder_timing))
             Panel {
@@ -465,8 +506,8 @@ internal fun ReminderEditor(parent: String, subtitle: String, settings: Reminder
                         val newDays = if (checked) settings.days - days else settings.days + days
                         onChange(settings.copy(days = newDays))
                     }).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(label), Modifier.weight(1f))
-                        if (checked) Icon(Icons.Outlined.Check, null, tint = colors.primary)
+                        Text(stringResource(label), Modifier.weight(1f), color = optionColor)
+                        if (checked) Icon(Icons.Outlined.Check, null, tint = checkColor)
                     }
                 }
             }
@@ -486,7 +527,9 @@ internal fun ReminderEditor(parent: String, subtitle: String, settings: Reminder
             Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, color = colors.primaryContainer) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(stringResource(R.string.next_notification), color = colors.onPrimaryContainer, fontWeight = FontWeight.Bold)
-                    Text(nextText, color = colors.onPrimaryContainer)
+                    Crossfade(nextText, animationSpec = tween(motionMillis), label = "Next reminder") { message ->
+                        Text(message, color = colors.onPrimaryContainer)
+                    }
                 }
             }
         }
