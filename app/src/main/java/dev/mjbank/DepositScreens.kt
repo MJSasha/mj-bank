@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -189,13 +190,16 @@ internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit,
             if (deposit.closed == null) IconButton(edit) { Icon(Icons.Outlined.Edit, stringResource(R.string.edit)) }
         }
         PageBody {
-            Column(
-                motion.container.fillMaxWidth().background(colors.background, MaterialTheme.shapes.medium),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                BankLine(deposit.bank, motion.badge, motion.bank)
-                Heading(deposit.name)
-                Text(terms.money, motion.amount, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Box(motion.container.fillMaxWidth()) {
+                Box(Modifier.matchParentSize().then(
+                    motion.surfaceColor(depositCarouselColor(deposit.bank), colors.background,
+                        MaterialTheme.shapes.medium, expanded = true),
+                ))
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BankLine(deposit.bank, motion)
+                    Heading(deposit.name)
+                    Text(terms.money, motion.amount, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                }
             }
             Panel {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -240,14 +244,19 @@ internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit,
     }
 }
 
-@Composable internal fun BankLine(
-    bank: Bank,
-    badgeModifier: Modifier = Modifier,
-    nameModifier: Modifier = Modifier,
-) {
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun BankLine(bank: Bank, motion: DepositMotion = DepositMotion.None) {
+    val country = countries[bank.country]?.let { stringResource(it) } ?: bank.country
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BankIcon(bank, modifier = badgeModifier)
-        Hint("${bank.name} · ${countries[bank.country]?.let { stringResource(it) } ?: bank.country}", nameModifier)
+        BankIcon(bank, modifier = motion.badge)
+        if (motion == DepositMotion.None) {
+            Hint("${bank.name} · $country")
+        } else {
+            FlowRow(Modifier.semantics(mergeDescendants = true) {}) {
+                Hint(bank.name, motion.bank)
+                Hint(" · $country", motion.detailLabel())
+            }
+        }
     }
 }
 

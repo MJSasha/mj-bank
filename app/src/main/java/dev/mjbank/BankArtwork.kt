@@ -67,6 +67,12 @@ private fun rememberBankArtwork(bank: Bank): BankArtwork {
     }
 }
 
+@Composable
+private fun BankArtwork.carouselColor() = lerp(color ?: colors.primary, colors.surface, .16f)
+
+@Composable
+internal fun depositCarouselColor(bank: Bank) = rememberBankArtwork(bank).carouselColor()
+
 private fun Bitmap.accent(): Color? {
     val bins = IntArray(36)
     val samples = IntArray(36)
@@ -141,32 +147,37 @@ internal fun MaturityCarousel(
             val deposit = ordered[index]
             val motion = cardMotion(deposit)
             val artwork = rememberBankArtwork(deposit.bank)
-            val container = lerp(artwork.color ?: colors.primary, colors.surface, .16f)
+            val container = artwork.carouselColor()
             val darkInk = container.luminance() > .179f
             val ink = if (darkInk) Color.Black else Color.White
             val logoTile = if (darkInk) Color.White.copy(alpha = .35f).compositeOver(container)
                 else Color.White.copy(alpha = .92f).compositeOver(container)
             Surface(
                 onClick = { open(deposit) }, modifier = Modifier.fillMaxWidth().then(motion.container),
-                color = container, contentColor = ink, shape = MaterialTheme.shapes.medium,
+                color = Color.Transparent, contentColor = ink, shape = MaterialTheme.shapes.medium,
             ) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(deposit.bank.name, motion.bank, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text(deposit.terms.due.label(if (deposit.terms.due.year == today.year) "d MMMM" else "d MMM yyyy"),
-                                style = MaterialTheme.typography.headlineMedium)
+                Box {
+                    Box(Modifier.matchParentSize().then(
+                        motion.surfaceColor(container, colors.background, MaterialTheme.shapes.medium),
+                    ))
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(deposit.bank.name, motion.bank, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(deposit.terms.due.label(if (deposit.terms.due.year == today.year) "d MMMM" else "d MMM yyyy"),
+                                    style = MaterialTheme.typography.headlineMedium)
+                            }
+                            BankBadge(deposit.bank, artwork, 52, logoTile, motion.badge)
                         }
-                        BankBadge(deposit.bank, artwork, 52, logoTile, motion.badge)
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(dueLabel(deposit.terms.due, today), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                            Text(deposit.terms.money, motion.amount, textAlign = TextAlign.End,
-                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(dueLabel(deposit.terms.due, today), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                Text(deposit.terms.money, motion.amount, textAlign = TextAlign.End,
+                                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            }
+                            Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
                         }
-                        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
                     }
                 }
             }
