@@ -23,6 +23,7 @@ check(mjBase.resolve("settings.gradle.kts").isFile) {
 }
 includeBuild(mjBase) {
     dependencySubstitution {
+        substitute(module("dev.mjbase:mj-foundation")).using(project(":mj-foundation"))
         substitute(module("dev.mjbase:mj-ui")).using(project(":mj-ui"))
     }
 }

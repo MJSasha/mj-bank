@@ -76,7 +76,7 @@ internal fun PortfolioScreen(
     open: (Deposit) -> Unit,
     openMaturity: (Deposit) -> Unit,
     archive: () -> Unit,
-    maturityCardModifier: @Composable (Deposit) -> Modifier,
+    maturityCardMotion: @Composable (Deposit) -> DepositMotion,
 ) {
     val active = activeDeposits(portfolio.deposits)
     val closed = portfolio.deposits.count { it.closed != null }
@@ -108,7 +108,7 @@ internal fun PortfolioScreen(
                     MjAction(stringResource(R.string.add_deposit), add)
                 }
             } else {
-                MaturityCarousel(active, today, openMaturity, maturityCardModifier)
+                MaturityCarousel(active, today, openMaturity, maturityCardMotion)
                 SectionTitle(stringResource(R.string.deposit_balances))
                 val totals = currencyTotals(active).toList().sortedBy { currencies.keys.indexOf(it.first) }
                 FlowRow(
@@ -170,7 +170,7 @@ internal fun DepositRow(deposit: Deposit, today: LocalDate, onClick: () -> Unit)
 
 @Composable
 internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit, edit: () -> Unit, reminders: () -> Unit,
-    close: () -> Unit, renew: () -> Unit, summaryModifier: Modifier = Modifier) {
+    close: () -> Unit, renew: () -> Unit, motion: DepositMotion = DepositMotion.None) {
     val terms = deposit.terms
     val days = ChronoUnit.DAYS.between(terms.opened, terms.due)
     val elapsed = ChronoUnit.DAYS.between(terms.opened, deposit.closed ?: today).coerceIn(0, days)
@@ -179,10 +179,10 @@ internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit,
             if (deposit.closed == null) IconButton(edit) { Icon(Icons.Outlined.Edit, stringResource(R.string.edit)) }
         }
         PageBody {
-            Column(summaryModifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BankLine(deposit.bank)
+            Column(motion.container.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BankLine(deposit.bank, motion.badge)
                 Heading(deposit.name)
-                Text(terms.money, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                Text(terms.money, motion.amount, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             }
             Panel {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -227,9 +227,9 @@ internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit,
     }
 }
 
-@Composable internal fun BankLine(bank: Bank) {
+@Composable internal fun BankLine(bank: Bank, badgeModifier: Modifier = Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BankIcon(bank)
+        BankIcon(bank, modifier = badgeModifier)
         Hint("${bank.name} · ${countries[bank.country]?.let { stringResource(it) } ?: bank.country}")
     }
 }
