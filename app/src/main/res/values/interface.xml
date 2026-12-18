@@ -58,6 +58,7 @@
     <string name="country_rs">"Сербия"</string>
     <string name="country_ru">"Россия"</string>
     <string name="currency">"Валюта"</string>
+    <string name="choose_currency">Выбор валюты</string>
     <string name="custom_bank_country">"Свой банк · %1$s"</string>
     <string name="debit_account">"Счёт списания"</string>
     <string name="debit_without_notification">"Списание без уведомления"</string>

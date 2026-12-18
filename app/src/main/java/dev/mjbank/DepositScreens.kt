@@ -348,30 +348,26 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
             }
             if (submitted && bank == null) Text(stringResource(R.string.bank_required), color = colors.error)
             EditField(name, stringResource(R.string.name), if (submitted && name.isBlank()) stringResource(R.string.name_required) else null,
-                Modifier.widthIn(max = 340.dp).fillMaxWidth(.88f)) { name = it.take(100) }
+                Modifier.fillMaxWidth()) { name = it.take(100) }
 
             val largeFont = LocalConfiguration.current.fontScale >= 1.4f
-            BoxWithConstraints(Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val compact = maxWidth < 292.dp || largeFont
-                val numericFields: @Composable (Modifier, Modifier) -> Unit = { amountModifier, rateModifier ->
+                val numericFields: @Composable (Modifier, Modifier) -> Unit = { amountModifier, currencyModifier ->
                     DecimalField(amount, stringResource(R.string.amount), if (submitted && amountValue == null) stringResource(R.string.positive_amount) else null,
                         amountModifier, 2) { amount = it }
-                    DecimalField(rate, stringResource(R.string.annual_rate_field), if (submitted && rateValue == null) stringResource(R.string.rate_minimum) else null,
-                        rateModifier, 8) { rate = it }
+                    CurrencyField(currency, currencyModifier) { currency = it }
                 }
                 if (compact) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val width = if (largeFont) 320.dp else 250.dp
-                    val field = Modifier.widthIn(max = width).fillMaxWidth(.91f)
+                    val field = Modifier.fillMaxWidth()
                     numericFields(field, field)
                 } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    numericFields(Modifier.widthIn(max = 214.dp).weight(1.15f, fill = false),
-                        Modifier.widthIn(max = 190.dp).weight(1f, fill = false))
+                    numericFields(Modifier.weight(226f), Modifier.weight(164f))
                 }
             }
-            val currencyWidth = if (largeFont) 440.dp else 252.dp
-            Box(Modifier.widthIn(max = currencyWidth).fillMaxWidth(if (largeFont) 1f else .82f)) {
-                Panel { ChoiceRow(stringResource(R.string.currency), currency.ifEmpty { stringResource(R.string.choose) }, currencies.keys.toList()) { currency = it } }
-            }
+            DecimalField(rate, stringResource(R.string.annual_rate_field),
+                if (submitted && rateValue == null) stringResource(R.string.rate_minimum) else null,
+                Modifier.fillMaxWidth(), 8) { rate = it }
             SettingsGroup { DepositPeriodRow(opened, due, today) { first, last ->
                 openEpoch = first.toEpochDay()
                 dueEpoch = last.toEpochDay()
@@ -414,6 +410,56 @@ internal fun DepositEditor(original: Deposit?, renew: Boolean, portfolio: Portfo
             }
         }
     }
+}
+
+@Composable
+private fun CurrencyField(value: String, modifier: Modifier, onChange: (String) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var selected by rememberSaveable { mutableStateOf(value) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    Surface(onClick = {
+        focus.clearFocus()
+        keyboard?.hide()
+        selected = value
+        open = true
+    }, modifier = modifier.heightIn(min = 56.dp), shape = MaterialTheme.shapes.small, color = colors.surface) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.currency), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant)
+            Text(value.ifEmpty { stringResource(R.string.choose) }, style = MaterialTheme.typography.bodyMedium)
+            Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
+        }
+    }
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text(stringResource(R.string.choose_currency)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                currencies.keys.forEach { code ->
+                    val checked = selected == code
+                    Surface(shape = MaterialTheme.shapes.small,
+                        color = if (checked) colors.primaryContainer else colors.background) {
+                        Row(Modifier.fillMaxWidth().selectable(checked, role = androidx.compose.ui.semantics.Role.RadioButton,
+                            onClick = { selected = code }).padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(code, fontWeight = FontWeight.Bold)
+                                Text(java.util.Currency.getInstance(code).getDisplayName(displayLocale),
+                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                            RadioButton(selected = checked, onClick = null)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { Button({ onChange(selected); open = false }, enabled = selected in currencies) {
+            Text(stringResource(R.string.done))
+        } },
+        dismissButton = { TextButton({ open = false }) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

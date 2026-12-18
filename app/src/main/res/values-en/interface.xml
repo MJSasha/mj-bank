@@ -58,6 +58,7 @@
     <string name="country_rs">"Serbia"</string>
     <string name="country_ru">"Russia"</string>
     <string name="currency">"Currency"</string>
+    <string name="choose_currency">Choose currency</string>
     <string name="custom_bank_country">"Custom bank · %1$s"</string>
     <string name="debit_account">"Debit account"</string>
     <string name="debit_without_notification">"Debit without a notification"</string>
