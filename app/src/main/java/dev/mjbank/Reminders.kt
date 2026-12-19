@@ -53,8 +53,11 @@ internal object ReminderDelivery {
     }
 
     private fun pending(portfolio: Portfolio, deposit: Deposit, now: Instant, zone: ZoneId): List<ReminderEvent> {
-        if (deposit.terms.due < now.atZone(zone).toLocalDate()) return emptyList()
-        return reminderEvents(deposit, zone).filterNot { portfolio.prefs.getBoolean("delivered:${it.key}", false) }
+        val today = now.atZone(zone).toLocalDate()
+        return reminderEvents(deposit, zone).filter { event ->
+            val lastDay = if (event.days == DAY_AFTER_CLOSURE) event.at.atZone(zone).toLocalDate() else deposit.terms.due
+            lastDay >= today && !portfolio.prefs.getBoolean("delivered:${event.key}", false)
+        }
     }
 
     private fun alarm(context: Context, id: String) = PendingIntent.getBroadcast(context, 0,
@@ -76,23 +79,27 @@ internal object ReminderDelivery {
             portfolio.deposits.filter { action != ALARM || it.id == id }.forEach { deposit ->
                 val due = pending(portfolio, deposit, now, zone).filter { it.at <= now }
                 if (due.isNotEmpty()) {
+                    val afterClosure = due.any { it.days == DAY_AFTER_CLOSURE }
+                    val publicTitle = if (afterClosure) R.string.reminder_day_after_closure else R.string.upcoming_deposit_closure
                     val public = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                        .setContentTitle(context.getString(R.string.upcoming_deposit_closure)).build()
+                        .setContentTitle(context.getString(publicTitle)).build()
                     val open = PendingIntent.getActivity(context, 0,
                         Intent(context, MainActivity::class.java).setAction(OPEN_DEPOSIT)
                             .setData(Uri.parse("mjbank://deposit/${deposit.id}"))
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                    val title = when (deposit.terms.due) {
-                        today -> context.getString(R.string.deposit_matures_today)
-                        today.plusDays(1) -> context.getString(R.string.deposit_matures_tomorrow)
+                    val title = when {
+                        afterClosure -> context.getString(R.string.reminder_day_after_closure)
+                        deposit.terms.due == today -> context.getString(R.string.deposit_matures_today)
+                        deposit.terms.due == today.plusDays(1) -> context.getString(R.string.deposit_matures_tomorrow)
                         else -> context.getString(R.string.deposit_matures_soon)
                     }
-                    val description = context.getString(R.string.maturity_notification_body, deposit.bank.name, deposit.name, deposit.terms.due.label())
+                    val body = if (deposit.closed == null) R.string.maturity_notification_body else R.string.closed_notification_body
+                    val description = context.getString(body, deposit.bank.name, deposit.name, (deposit.closed ?: deposit.terms.due).label())
                     val notification = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)
                         .setContentTitle(title).setContentText(description)
                         .setStyle(Notification.BigTextStyle().bigText(description))
-                        .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true)
+                        .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(!afterClosure)
                         .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(public).build()
                     context.getSystemService(NotificationManager::class.java).notify(deposit.id, 0, notification)
                     portfolio.prefs.edit().apply { due.forEach { putBoolean("delivered:${it.key}", true) } }.apply()

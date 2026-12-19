@@ -222,8 +222,14 @@ internal fun DepositDetail(deposit: Deposit, today: LocalDate, back: () -> Unit,
             }
             if (deposit.closed == null) {
                 InterestForecast(terms)
+            }
+            if (deposit.closed == null || today <= deposit.closed.plusDays(1)) {
+                val settings = if (deposit.closed == null) deposit.reminders else
+                    deposit.reminders.copy(days = deposit.reminders.days.filter { it == DAY_AFTER_CLOSURE })
                 SectionTitle(stringResource(R.string.reminders))
-                Panel { InfoRow(stringResource(R.string.device_time), deposit.reminders.summary(LocalContext.current), Icons.Outlined.Notifications, reminders) }
+                Panel { InfoRow(stringResource(R.string.device_time), settings.summary(LocalContext.current), Icons.Outlined.Notifications, reminders) }
+            }
+            if (deposit.closed == null) {
                 OutlinedButton(close, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) {
                     Text(if (terms.due < today) stringResource(R.string.confirm_outcome) else stringResource(R.string.mark_closed))
                 }
@@ -538,6 +544,7 @@ internal fun ReminderEditor(parent: String, subtitle: String, settings: Reminder
     val now = Instant.now()
     val zone = ZoneId.systemDefault()
     val next = deposit?.copy(reminders = settings)?.let { reminderEvents(it, zone).firstOrNull { event -> event.at > now } }
+    val options = if (deposit?.closed == null) reminderLabels else reminderLabels.filterKeys { it == DAY_AFTER_CLOSURE }
     val motionMillis = if (ValueAnimator.areAnimatorsEnabled()) 150 else 0
     val optionColor by animateColorAsState(
         if (settings.enabled) colors.onSurface else colors.onSurfaceVariant,
@@ -571,7 +578,7 @@ internal fun ReminderEditor(parent: String, subtitle: String, settings: Reminder
             }
             SectionTitle(stringResource(R.string.reminder_timing))
             Panel {
-                reminderLabels.entries.forEachIndexed { index, (days, label) ->
+                options.entries.forEachIndexed { index, (days, label) ->
                     if (index > 0) Rule()
                     val checked = days in settings.days
                     Row(Modifier.fillMaxWidth().heightIn(min = 53.dp).selectable(checked, enabled = settings.enabled, onClick = {
@@ -591,7 +598,7 @@ internal fun ReminderEditor(parent: String, subtitle: String, settings: Reminder
             }
             val nextText = when {
                 !settings.enabled -> stringResource(R.string.reminders_off)
-                settings.days.isEmpty() -> stringResource(R.string.reminder_days_missing)
+                settings.days.none { it in options } -> stringResource(R.string.reminder_days_missing)
                 next != null -> stringResource(R.string.reminder_at, next.at.atZone(zone).toLocalDate().label(), settings.time)
                 deposit != null -> stringResource(R.string.no_future_reminders)
                 else -> stringResource(R.string.reminder_schedule_per_deposit)

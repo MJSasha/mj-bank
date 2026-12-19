@@ -64,4 +64,19 @@ class PortfolioTest {
         assertEquals(listOf(1), reminderEvents(changed, zone).map { it.days })
         assertTrue(reminderEvents(changed.copy(closed = due.minusDays(1)), zone).isEmpty())
     }
+
+    @Test fun nextDayReminderFollowsActualClosureWhenRecorded() {
+        val zone = ZoneId.of("Europe/Belgrade")
+        val original = deposit("rsd", "RSD", "240000").copy(
+            reminders = ReminderSettings(days = listOf(0, DAY_AFTER_CLOSURE)),
+        )
+        val planned = reminderEvents(original, zone).last()
+        assertEquals(due.plusDays(1).atTime(9, 0).atZone(zone).toInstant(), planned.at)
+        assertEquals(planned, reminderEvents(original.copy(closed = due), zone).single())
+
+        val closed = due.minusDays(3)
+        val actual = reminderEvents(original.copy(closed = closed), zone).single()
+        assertEquals(closed.plusDays(1).atTime(9, 0).atZone(zone).toInstant(), actual.at)
+        assertNotEquals(planned.key, actual.key)
+    }
 }

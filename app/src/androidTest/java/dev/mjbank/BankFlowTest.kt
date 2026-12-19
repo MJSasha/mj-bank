@@ -57,6 +57,8 @@ class BankFlowTest {
         add("Первый договор", text(R.string.country_ru), "тинькофф", "Т-Банк", "450000.10", first = true)
         app.onNodeWithText(amount("450000.10") + " ₽").assertIsDisplayed()
         app.onNodeWithText(text(R.string.device_time)).performScrollTo().performClick()
+        app.onNodeWithText(text(R.string.reminder_day_after_closure)).performScrollTo()
+            .assertIsNotSelected().performClick().assertIsSelected()
         app.onNodeWithText(text(R.string.local_time)).performScrollTo().performClick()
         app.onNodeWithText(text(R.string.reminder_time)).assertIsDisplayed()
         app.onNodeWithContentDescription("10 ${text(R.string.hours_short)}").performClick()

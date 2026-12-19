@@ -22,7 +22,14 @@ internal val displayLocale: Locale
     get() = Locale.getDefault().takeIf { it.language == "en" } ?: russian
 internal val countries = linkedMapOf("RU" to R.string.country_ru, "KZ" to R.string.country_kz, "RS" to R.string.country_rs)
 internal val currencies = linkedMapOf("RUB" to "₽", "KZT" to "₸", "RSD" to "RSD", "EUR" to "€", "USD" to "$")
-internal val reminderLabels = linkedMapOf(7 to R.string.reminder_week_before, 3 to R.string.reminder_three_days_before, 1 to R.string.reminder_day_before, 0 to R.string.reminder_maturity_day)
+internal const val DAY_AFTER_CLOSURE = -1
+internal val reminderLabels = linkedMapOf(
+    7 to R.string.reminder_week_before,
+    3 to R.string.reminder_three_days_before,
+    1 to R.string.reminder_day_before,
+    0 to R.string.reminder_maturity_day,
+    DAY_AFTER_CLOSURE to R.string.reminder_day_after_closure,
+)
 // Payout values are persisted with their original labels.
 internal val payoutLabels = linkedMapOf(
     "В конце срока" to R.string.payout_at_maturity,
@@ -193,9 +200,10 @@ internal class Portfolio(private val context: Context) {
 
 internal data class ReminderEvent(val days: Int, val at: Instant, val key: String)
 internal fun reminderEvents(deposit: Deposit, zone: ZoneId): List<ReminderEvent> {
-    if (!deposit.reminders.enabled || deposit.closed != null) return emptyList()
-    return deposit.reminders.days.map { days ->
-        ReminderEvent(days, deposit.terms.due.minusDays(days.toLong()).atTime(deposit.reminders.time).atZone(zone).toInstant(),
-            "${deposit.id}:${deposit.terms.due}:$days")
+    if (!deposit.reminders.enabled) return emptyList()
+    return deposit.reminders.days.filter { deposit.closed == null || it == DAY_AFTER_CLOSURE }.map { days ->
+        val closure = deposit.closed ?: deposit.terms.due
+        val at = closure.minusDays(days.toLong()).atTime(deposit.reminders.time).atZone(zone).toInstant()
+        ReminderEvent(days, at, "${deposit.id}:$closure:$days")
     }.filter { it.at >= deposit.scheduleSince }.sortedBy { it.at }
 }

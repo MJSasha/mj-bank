@@ -50,6 +50,7 @@
     <string name="closing_date_range">"Choose a date from opening through today."</string>
     <string name="closure_prompt">"Confirm the actual closing date. The deposit will move to the archive."</string>
     <string name="closure_reminders">"Maturity reminders"</string>
+    <string name="closed_notification_body">"%1$s · “%2$s”. Closed on %3$s."</string>
     <string name="confirm_outcome">"Update status"</string>
     <string name="connect">"Connect"</string>
     <string name="connect_zenmoney">"Connect to Zenmoney"</string>
@@ -172,6 +173,7 @@
     <string name="record_renewal">"Record renewal"</string>
     <string name="refresh_data">"Refresh data"</string>
     <string name="reminder_at">"%1$s around %2$s"</string>
+    <string name="reminder_day_after_closure">"The day after closure"</string>
     <string name="reminder_day_before">"One day before"</string>
     <string name="reminder_days_missing">"No reminder days selected"</string>
     <string name="reminder_maturity_day">"On maturity day"</string>

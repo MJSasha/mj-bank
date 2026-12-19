@@ -50,6 +50,7 @@
     <string name="closing_date_range">"Выберите дату с открытия вклада по сегодня."</string>
     <string name="closure_prompt">"Подтвердите фактическую дату закрытия. Вклад переместится в архив."</string>
     <string name="closure_reminders">"О закрытии"</string>
+    <string name="closed_notification_body">"%1$s · «%2$s». Дата закрытия — %3$s"</string>
     <string name="confirm_outcome">"Уточнить результат"</string>
     <string name="connect">"Подключить"</string>
     <string name="connect_zenmoney">"Подключить Дзен-мани"</string>
@@ -172,6 +173,7 @@
     <string name="record_renewal">"Записать продление"</string>
     <string name="refresh_data">"Обновить данные"</string>
     <string name="reminder_at">"%1$s около %2$s"</string>
+    <string name="reminder_day_after_closure">"На следующий день после закрытия"</string>
     <string name="reminder_day_before">"За день"</string>
     <string name="reminder_days_missing">"Сроки напоминаний не выбраны"</string>
     <string name="reminder_maturity_day">"В день окончания"</string>
