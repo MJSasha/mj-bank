@@ -184,8 +184,20 @@ internal fun freedomSuggestions(
             // Both debits should imply nearly the same exchange rate for this currency pair.
             val direct = freedomRateSpread(first, a, second, b)
             val swapped = freedomRateSpread(first, b, second, a)
-            if (minOf(direct, swapped) > 0.01 || abs(direct - swapped) < 0.02) continue
-            val (firstRow, secondRow) = if (direct < swapped) a to b else b to a
+            val (firstRow, secondRow) = when {
+                minOf(direct, swapped) <= 0.01 && abs(direct - swapped) >= 0.02 ->
+                    if (direct < swapped) a to b else b to a
+                a.currency == "KZT" && minOf(direct, swapped) <= ln(1.05) &&
+                    abs(ln(a.amount.toDouble() / b.amount.toDouble())) <= ln(1.01) -> {
+                    // Nearly equal KZT debits give similar scores. Use the order of the amounts
+                    // when both purchases and both debits have a distinct smaller amount.
+                    val originalOrder = first.original.value.compareTo(second.original.value)
+                    val debitOrder = a.amount.compareTo(b.amount)
+                    if (originalOrder == 0 || debitOrder == 0) continue
+                    if (originalOrder == debitOrder) a to b else b to a
+                }
+                else -> continue
+            }
             put(first.id, firstRow)
             put(second.id, secondRow)
         }

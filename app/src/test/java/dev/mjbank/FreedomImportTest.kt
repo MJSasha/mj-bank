@@ -95,6 +95,24 @@ class FreedomImportTest {
     }
 
     @Test
+    fun pairsNearlyEqualKztDebitsInTheOrderOfTheOriginalAmounts() {
+        val day = LocalDate.parse("2026-12-13")
+        val first = FreedomPurchase("push1", "First Store", FreedomAmount(BigDecimal("300"), "RSD"),
+            Instant.parse("2026-12-13T10:00:00Z").toEpochMilli(), day)
+        val second = first.copy(id = "push2", original = FreedomAmount(BigDecimal("310"), "RSD"))
+        val smaller = FreedomStatementDebit("111", day, BigDecimal("1000"), "KZT")
+        val larger = FreedomStatementDebit("112", day, BigDecimal("1001"), "KZT")
+        val rates = mapOf("RSD" to 3.3, "KZT" to 1.0)
+
+        assertEquals(mapOf(first.id to smaller, second.id to larger),
+            freedomSuggestions(listOf(second, first), listOf(larger, smaller), rates))
+        assertEquals(emptyMap<String, FreedomStatementDebit>(),
+            freedomSuggestions(listOf(first, second), listOf(smaller, larger.copy(amount = smaller.amount)), rates))
+        assertEquals(emptyMap<String, FreedomStatementDebit>(),
+            freedomSuggestions(listOf(first, second.copy(original = first.original)), listOf(smaller, larger), rates))
+    }
+
+    @Test
     fun distinguishesExistingExpenseFromAmountOnlyAndOtherAccounts() {
         val localDay = LocalDate.parse("2026-12-12")
         val bankDay = localDay.plusDays(1)
