@@ -131,6 +131,18 @@ class FreedomImportTest {
     }
 
     @Test
+    fun checksForDuplicatesUsingNotificationAmountWhenThereIsNoStatement() {
+        val day = LocalDate.parse("2026-12-20")
+        val purchase = FreedomPurchase("push1", "Test Store", FreedomAmount(BigDecimal("120.00"), "KZT"),
+            Instant.parse("2026-12-20T10:00:00Z").toEpochMilli(), day)
+        val expense = ExistingFreedomExpense("booked", "card", BigDecimal("120"), day, "test-store", null, null)
+        val history = FreedomDuplicates(listOf(expense, expense.copy(id = "push1"),
+            expense.copy(id = "other", account = "other"), expense.copy(id = "different", amount = BigDecimal("121"))))
+
+        assertEquals(listOf(FreedomDuplicate(expense, true)), history.find("card", purchase, null, emptyMap()))
+    }
+
+    @Test
     fun suggestsCategoryForTheSameMerchantFromRecentConsistentHistory() {
         val day = LocalDate.parse("2026-01-15")
         val purchase = FreedomPurchase("new", "Городская пекарня", FreedomAmount(BigDecimal("15.25"), "RSD", "Shopping"),

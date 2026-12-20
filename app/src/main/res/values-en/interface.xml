@@ -212,6 +212,7 @@
     <string name="settings_color_scheme">"Color scheme"</string>
     <string name="statement_count">"Statement rows: %1$d"</string>
     <string name="statement_debit">"Statement debit"</string>
+    <string name="save_without_statement">"Save without a statement"</string>
     <string name="statement_no_supported_rows">"The PDF contains no supported Freedom Banker currency conversions or card debits."</string>
     <string name="statement_page_limit">"Choose a Freedom statement of up to 100 pages."</string>
     <string name="statement_read_failed">"Couldn't read the Freedom Banker PDF."</string>

@@ -53,14 +53,14 @@ internal data class FreedomAttempt(
     val after: Long,
     val account: String,
     val debit: BigDecimal,
-    val statementId: String,
+    val statementId: String?,
     val category: FreedomCategoryChoice? = null,
 )
 
 internal data class FreedomHistoryUsage(val bytes: Long, val canClear: Boolean)
 
 private data class CachedDebit(val key: String, val raw: String, val json: JSONObject) {
-    val id get() = key.removePrefix("statement:")
+    val id get() = key.substringAfter(':')
     val attempt get() = json.optJSONObject("attempt")
 
     fun protectedBy(inFlight: Set<String>) = attempt != null || (key.startsWith("statement:") && id in inFlight)
@@ -97,13 +97,13 @@ internal class FreedomInbox(private val context: Context) {
     }
 
     private fun cachedDebits(): List<CachedDebit> = prefs.all.mapNotNull { (key, value) ->
-        if (value is String && (':' !in key || key.startsWith("statement:"))) {
+        if (value is String && (':' !in key || key.startsWith("statement:") || key.startsWith("sent:"))) {
             CachedDebit(key, value, JSONObject(value))
         } else null
     }
 
     private fun List<CachedDebit>.inFlightStatements(): Set<String> = mapNotNullTo(mutableSetOf()) {
-        it.attempt?.getString("statement")
+        it.attempt?.optString("statement")?.takeIf(String::isNotEmpty)
     }
 
     private fun removeCachedDebits(editor: SharedPreferences.Editor, cutoff: LocalDate?) {
@@ -136,19 +136,27 @@ internal class FreedomInbox(private val context: Context) {
 
     fun pending(): List<FreedomPurchase> = prefs.all.mapNotNull { (id, raw) ->
         if (':' in id) return@mapNotNull null
-        val json = (raw as? String)?.let(::JSONObject) ?: return@mapNotNull null
+        (raw as? String)?.let { readPurchase(id, JSONObject(it)) }
+    }.sortedByDescending { it.time }
+
+    fun sentNotifications(): List<FreedomPurchase> = prefs.all.mapNotNull { (key, raw) ->
+        if (!key.startsWith("sent:")) return@mapNotNull null
+        readPurchase(key.removePrefix("sent:"), JSONObject(raw as String))
+    }
+
+    private fun readPurchase(id: String, json: JSONObject): FreedomPurchase {
         val attempt = json.optJSONObject("attempt")?.let {
             FreedomAttempt(it.getLong("after"), it.getString("account"), it.getString("debit").toBigDecimal(),
-                it.getString("statement"), it.manualCategory("tag", "tagTitle"))
+                it.optString("statement").takeIf(String::isNotEmpty), it.manualCategory("tag", "tagTitle"))
         }
-        FreedomPurchase(
+        return FreedomPurchase(
             id, json.getString("merchant"),
             FreedomAmount(json.getString("amount").toBigDecimal(), json.getString("currency"),
                 json.optString("category").takeIf { it.isNotBlank() }),
             json.getLong("time"), LocalDate.parse(json.getString("date")), attempt,
             json.manualCategory("reviewTag", "reviewTagTitle"),
         )
-    }.sortedByDescending { it.time }
+    }
 
     fun setReviewCategory(id: String, categoryId: String?, title: String?) = synchronized(freedomInboxLock) {
         val saved = try {
@@ -178,23 +186,33 @@ internal class FreedomInbox(private val context: Context) {
     }
 
     fun startAttempt(purchase: FreedomPurchase, attempt: FreedomAttempt): Boolean = synchronized(freedomInboxLock) {
-        if (prefs.contains("used:${attempt.statementId}") || !prefs.contains("statement:${attempt.statementId}")) {
+        val statementId = attempt.statementId
+        if (statementId != null && (prefs.contains("used:$statementId") || !prefs.contains("statement:$statementId"))) {
             return@synchronized false
         }
-        val json = JSONObject(prefs.getString(purchase.id, null) ?: return@synchronized false)
+        val json = JSONObject(prefs.all[purchase.id] as? String ?: return@synchronized false)
+        if (json.has("attempt")) return@synchronized false
         val savedAttempt = JSONObject()
             .put("after", attempt.after)
             .put("account", attempt.account)
             .put("debit", attempt.debit.toPlainString())
-            .put("statement", attempt.statementId)
+            .put("statement", statementId)
         attempt.category?.let { savedAttempt.put("tag", it.id ?: JSONObject.NULL).put("tagTitle", it.title) }
         json.put("attempt", savedAttempt)
-        prefs.edit().putString(purchase.id, json.toString())
-            .putBoolean("used:${attempt.statementId}", true).commit()
+        val editor = prefs.edit().putString(purchase.id, json.toString())
+        if (statementId != null) editor.putBoolean("used:$statementId", true)
+        editor.commit()
     }
 
     fun finish(id: String) = synchronized(freedomInboxLock) {
-        prefs.edit { putBoolean(id, true) }
+        val purchase = (prefs.all[id] as? String)?.let(::JSONObject)
+        prefs.edit {
+            if (purchase?.optJSONObject("attempt")?.has("statement") == false) {
+                purchase.remove("attempt")
+                putString("sent:$id", purchase.toString())
+            }
+            putBoolean(id, true)
+        }
     }
 
     fun hiddenIds(): Set<String> = prefs.getStringSet("setting:hidden", emptySet()).orEmpty().toSet()

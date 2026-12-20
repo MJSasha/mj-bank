@@ -22,23 +22,25 @@ internal class FreedomDuplicates(expenses: Collection<ExistingFreedomExpense>) {
     fun find(
         account: String,
         purchase: FreedomPurchase,
-        row: FreedomStatementDebit,
+        row: FreedomStatementDebit?,
         instruments: Map<String, Int>,
     ): List<FreedomDuplicate> {
         val purchaseDate = purchase.date
         val bankDate = purchase.bankDay()
-        val merchant = normalizeMerchant(purchase.merchant.ifBlank { row.merchant.orEmpty() })
-        val originalAmount = if (purchase.merchant.isNotBlank()) purchase.original.value else row.originalAmount
-        val originalCurrency = if (purchase.merchant.isNotBlank()) purchase.original.currency else row.originalCurrency
+        val merchant = normalizeMerchant(purchase.merchant.ifBlank { row?.merchant.orEmpty() })
+        val originalAmount = if (purchase.merchant.isNotBlank()) purchase.original.value else row?.originalAmount
+        val originalCurrency = if (purchase.merchant.isNotBlank()) purchase.original.currency else row?.originalCurrency
         val originalInstrument = originalCurrency?.let(instruments::get)
-        return byDebit[account.lowercase() to row.amount.stripTrailingZeros()].orEmpty().mapNotNull { expense ->
+        val debit = row?.amount ?: purchase.original.value
+        val currency = row?.currency ?: purchase.original.currency
+        return byDebit[account.lowercase() to debit.stripTrailingZeros()].orEmpty().mapNotNull { expense ->
             if (expense.id.equals(purchase.id, ignoreCase = true)) return@mapNotNull null
             val sameMerchant = merchant.isNotEmpty() && merchant == normalizeMerchant(expense.merchant)
-            val sameOriginal = originalCurrency != row.currency && originalInstrument != null &&
+            val sameOriginal = originalCurrency != currency && originalInstrument != null &&
                 originalInstrument == expense.originalInstrument && originalAmount != null &&
                 expense.originalAmount?.compareTo(originalAmount) == 0
             val corroborated = sameMerchant || sameOriginal
-            val sameDay = expense.date == row.date || expense.date == purchaseDate || expense.date == bankDate
+            val sameDay = expense.date == row?.date || expense.date == purchaseDate || expense.date == bankDate
             val adjacent = kotlin.math.abs(expense.date.toEpochDay() - purchaseDate.toEpochDay()) <= 1
             if (sameDay || corroborated && adjacent) FreedomDuplicate(expense, corroborated) else null
         }.sortedByDescending { it.corroborated }

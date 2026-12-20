@@ -11,6 +11,40 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FreedomHistoryTest {
+    @Test fun directSendKeepsRetryAndHistoryWithoutReservingAStatement() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefsName = "freedom_direct_send_test"
+        val context = object : ContextWrapper(base) {
+            override fun getSharedPreferences(name: String, mode: Int) = base.getSharedPreferences(prefsName, mode)
+        }
+        val today = LocalDate.of(2026, 12, 20)
+        val amount = BigDecimal("120.00")
+        val purchase = FreedomPurchase("notification", "Test", FreedomAmount(amount, "KZT"), 0, today)
+        val attempt = FreedomAttempt(123, "account", amount, statementId = null)
+        base.deleteSharedPreferences(prefsName)
+        try {
+            val inbox = FreedomInbox(context)
+            inbox.capture(purchase, today)
+            assertTrue(inbox.startAttempt(purchase, attempt))
+            val reopened = FreedomInbox(context)
+            assertFalse(reopened.startAttempt(purchase, attempt))
+            reopened.clearHistory()
+            assertEquals(attempt, reopened.pending().single().attempt)
+            assertTrue(reopened.sentNotifications().isEmpty())
+            assertTrue(reopened.statementRows(used = true).isEmpty())
+
+            reopened.finish(purchase.id)
+            assertTrue(reopened.pending().isEmpty())
+            assertEquals(listOf(purchase), reopened.sentNotifications())
+            reopened.clearHistory()
+            assertTrue(reopened.sentNotifications().isEmpty())
+            reopened.capture(purchase, today)
+            assertTrue(reopened.pending().isEmpty())
+        } finally {
+            base.deleteSharedPreferences(prefsName)
+        }
+    }
+
     @Test fun prunesExpiredRowsAndPurchasesWhileKeepingRetriesAndSentMarkers() {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
         val prefsName = "freedom_history_test"

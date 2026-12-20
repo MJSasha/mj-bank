@@ -212,6 +212,7 @@
     <string name="settings_color_scheme">"Цветовая схема"</string>
     <string name="statement_count">"Строк в выписке: %1$d"</string>
     <string name="statement_debit">"Списание из выписки"</string>
+    <string name="save_without_statement">"Записать без выписки"</string>
     <string name="statement_no_supported_rows">"В PDF не найдены конвертации или карточные списания Freedom Banker."</string>
     <string name="statement_page_limit">"Выбери выписку Freedom до 100 страниц."</string>
     <string name="statement_read_failed">"Не удалось прочитать PDF Freedom Banker."</string>

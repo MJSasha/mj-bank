@@ -72,6 +72,7 @@ internal fun FreedomScreen(
     var purchases by remember { mutableStateOf(inbox.pending()) }
     var statement by remember { mutableStateOf(inbox.statementRows()) }
     var reservedStatement by remember { mutableStateOf(inbox.statementRows(used = true)) }
+    var sentNotifications by remember { mutableStateOf(inbox.sentNotifications()) }
     var hidden by remember { mutableStateOf(inbox.hiddenIds()) }
     var tab by rememberSaveable { mutableStateOf(FreedomTab.Review) }
     var periodOpen by rememberSaveable { mutableStateOf(false) }
@@ -97,6 +98,7 @@ internal fun FreedomScreen(
             purchases = inbox.pending()
             statement = inbox.statementRows()
             reservedStatement = inbox.statementRows(used = true)
+            sentNotifications = inbox.sentNotifications()
             hidden = inbox.hiddenIds()
             val purchaseIds = purchases.mapTo(mutableSetOf()) { it.id }
             val statementIds = statement.mapTo(mutableSetOf()) { it.id }
@@ -136,8 +138,6 @@ internal fun FreedomScreen(
                 val retained = withContext(Dispatchers.IO) { inbox.addStatement(rows) }
                 if (retained.isNotEmpty()) {
                     statement = inbox.statementRows()
-                    startDay = retained.minOf { it.date }.toEpochDay()
-                    endDay = retained.maxOf { it.date }.toEpochDay()
                     draft.checkedRows = emptySet()
                 }
                 info = listOfNotNull(
@@ -205,7 +205,14 @@ internal fun FreedomScreen(
     val unpaired = available.filter { inPeriod(it.date) && it.id !in occupied }
     val pendingRows = remember(purchases) { purchases.mapNotNull { it.attempt?.statementId }.toSet() }
     val reservedById = remember(reservedStatement) { reservedStatement.associateBy { it.id } }
-    val visibleSent = reservedStatement.filter { it.id !in pendingRows && inPeriod(it.date) }
+    val visibleSent = (
+        reservedStatement.filter { it.id !in pendingRows && inPeriod(it.date) }.map {
+            SentDebit(it.date, "${it.amount.formatted()} ${it.currency}",
+                resources.getString(R.string.statement_reference, it.reference))
+        } + sentNotifications.filter { inPeriod(it.date) }.map {
+            SentDebit(it.date, "${it.original.value.formatted()} ${it.original.currency}", it.merchant)
+        }
+    ).sortedByDescending { it.date }
     val duplicateIndex = remember(accounts) { FreedomDuplicates(accounts?.expenses?.values.orEmpty()) }
     val categoryHistory = remember(accounts) {
         FreedomCategoryHistory(accounts?.expenses?.values.orEmpty(), accounts?.expenseCategories.orEmpty().mapValues { it.value.title })
@@ -216,7 +223,7 @@ internal fun FreedomScreen(
         } ?: categoryHistory.suggest(purchase)
             ?: FreedomCategoryChoice(null, FreedomCategorySource.Manual)
 
-    fun duplicates(purchase: FreedomPurchase, row: FreedomStatementDebit): List<FreedomDuplicate> =
+    fun duplicates(purchase: FreedomPurchase, row: FreedomStatementDebit?): List<FreedomDuplicate> =
         selectedAccount?.let { duplicateIndex.find(it.id, purchase, row, accounts?.instruments.orEmpty()) }.orEmpty()
 
     val ready = visiblePurchases.mapNotNull { purchase ->
@@ -257,9 +264,7 @@ internal fun FreedomScreen(
                     val previous = purchase.attempt
                     val category = categoryDecisions.getValue(purchase.id)
                     val candidate = row ?: previous?.statementId?.let(reservedById::get)
-                    if (candidate != null &&
-                        found.find(account.id, purchase, candidate, current.instruments).any { it.expense.id !in acknowledged }
-                    ) {
+                    if (found.find(account.id, purchase, candidate, current.instruments).any { it.expense.id !in acknowledged }) {
                         skipped++
                         continue
                     }
@@ -267,13 +272,14 @@ internal fun FreedomScreen(
                         if (previous.account != account.id) throw FreedomSyncError(R.string.use_original_account)
                         previous
                     } else {
-                        val debit = row?.takeIf { it.currency == account.currency }
-                            ?: throw FreedomSyncError(R.string.use_account_currency)
+                        val currency = row?.currency ?: purchase.original.currency
+                        if (currency != account.currency) throw FreedomSyncError(R.string.use_account_currency)
+                        val debit = row?.amount ?: purchase.original.value
                         if (category.id != null && category.id !in current.expenseCategories) {
                             throw FreedomSyncError(R.string.category_changed)
                         }
                         if (purchase.merchant.isBlank()) inbox.capture(purchase)
-                        FreedomAttempt(cursor, account.id, debit.amount, debit.id, category).also {
+                        FreedomAttempt(cursor, account.id, debit, row?.id, category).also {
                             if (!inbox.startAttempt(purchase, it)) {
                                 throw FreedomSyncError(R.string.reserve_row_failed)
                             }
@@ -392,7 +398,11 @@ internal fun FreedomScreen(
                                         val paired = pairs[purchase.id]
                                         val retry = purchase.attempt?.statementId?.let(reservedById::get)
                                         val matchedRow = paired ?: retry
-                                        val matches = matchedRow?.let { duplicates(purchase, it) }.orEmpty()
+                                        val canSendDirect = matchedRow == null && purchase.attempt == null &&
+                                            purchase.merchant.isNotBlank() && purchase.original.currency == selectedAccount?.currency
+                                        val matches = if (matchedRow != null || canSendDirect ||
+                                            purchase.attempt?.let { it.statementId == null } == true
+                                        ) duplicates(purchase, matchedRow) else emptyList()
                                         val category = categoryFor(purchase)
                                         val categoryName = category.id?.let { accounts?.expenseCategories?.get(it)?.title ?: category.title }
                                         val debit = matchedRow?.let { "${it.amount.formatted()} ${it.currency}" }
@@ -403,7 +413,7 @@ internal fun FreedomScreen(
                                             listOfNotNull(purchase.date.label(), when {
                                                 matches.isNotEmpty() -> stringResource(R.string.check_duplicate)
                                                 purchase.attempt != null -> stringResource(R.string.retry_send)
-                                                matchedRow == null -> stringResource(R.string.choose_debit)
+                                                matchedRow == null && !canSendDirect -> stringResource(R.string.choose_debit)
                                                 purchase.merchant.isNotBlank() -> categoryName ?: stringResource(R.string.uncategorized)
                                                 else -> null
                                             }).joinToString(" · "),
@@ -429,10 +439,10 @@ internal fun FreedomScreen(
                                                 }
                                                 if (attempt != null) {
                                                     Hint(stringResource(R.string.retry_debit, attempt.debit.formatted()))
-                                                } else if (candidates.isEmpty()) {
+                                                } else if (candidates.isEmpty() && !canSendDirect) {
                                                     Hint(if (statement.isEmpty()) stringResource(R.string.import_for_debit)
                                                         else stringResource(R.string.no_matching_rows))
-                                                } else {
+                                                } else if (candidates.isNotEmpty()) {
                                                     SectionTitle(stringResource(R.string.statement_debit))
                                                     val free = candidates.filter { it.id !in occupied || it.id == paired?.id }
                                                     free.take(candidateLimit).forEach { row ->
@@ -447,14 +457,19 @@ internal fun FreedomScreen(
                                                         }
                                                     }
                                                 }
-                                                if (matchedRow != null && matches.isNotEmpty()) {
-                                                    DuplicateActions(matches, !busy,
-                                                        keep = { hide(purchase.id, matchedRow.id) },
+                                                if (matches.isNotEmpty()) {
+                                                    DuplicateActions(matches, !busy && !importing,
+                                                        keep = { hide(*listOfNotNull(purchase.id, matchedRow?.id).toTypedArray()) },
                                                         send = { send(listOf(purchase to matchedRow), matches.mapTo(mutableSetOf()) { it.expense.id }) })
                                                 } else if (attempt != null) {
                                                     Button({ send(listOf(purchase to null)) }, Modifier.heightIn(min = 48.dp),
-                                                        enabled = !busy && selectedAccount != null) {
+                                                        enabled = !busy && !importing && selectedAccount != null) {
                                                         Text(stringResource(R.string.retry_send))
+                                                    }
+                                                } else if (canSendDirect) {
+                                                    Button({ send(listOf(purchase to null)) }, Modifier.heightIn(min = 48.dp),
+                                                        enabled = !busy && !importing) {
+                                                        Text(stringResource(R.string.save_without_statement))
                                                     }
                                                 }
                                                 if (attempt == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -528,8 +543,8 @@ internal fun FreedomScreen(
                                 visibleSent.forEachIndexed { index, row ->
                                     if (index > 0) SettingsLine()
                                     Column(Modifier.padding(16.dp)) {
-                                        SyncAmount("${row.amount.formatted()} ${row.currency}")
-                                        Hint("${row.date.label("d MMMM yyyy")} · ${stringResource(R.string.statement_reference, row.reference)}")
+                                        SyncAmount(row.amount)
+                                        Hint("${row.date.label("d MMMM yyyy")} · ${row.description}")
                                     }
                                 }
                             }
@@ -682,6 +697,8 @@ internal class FreedomReviewDraft {
 }
 
 private enum class FreedomTab { Review, Sent, Removed }
+
+private data class SentDebit(val date: LocalDate, val amount: String, val description: String)
 
 @Composable
 private fun DebitChoice(row: FreedomStatementDebit, selected: Boolean, single: Boolean, enabled: Boolean,
