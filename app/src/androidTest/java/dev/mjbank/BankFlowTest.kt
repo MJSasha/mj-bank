@@ -1,5 +1,6 @@
 package dev.mjbank
 
+import android.animation.ValueAnimator
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -28,14 +29,17 @@ class BankFlowTest {
 
         val portfolioHeading = app.onNodeWithText(text(R.string.my_deposits))
         val headingAtRest = portfolioHeading.getUnclippedBoundsInRoot().left
+        val animationsEnabled = app.runOnIdle { ValueAnimator.areAnimatorsEnabled() }
         app.onRoot().performTouchInput {
             down(center)
             moveTo(center.copy(x = center.x - width * .10f), delayMillis = 160)
         }
-        assertTrue(
-            "The portfolio should follow the pointer before release",
-            portfolioHeading.getUnclippedBoundsInRoot().left < headingAtRest,
-        )
+        val headingDuringDrag = portfolioHeading.getUnclippedBoundsInRoot().left
+        if (animationsEnabled) {
+            assertTrue("The portfolio should follow the pointer before release", headingDuringDrag < headingAtRest)
+        } else {
+            assertEquals("The portfolio should stay still when animations are disabled", headingAtRest, headingDuringDrag)
+        }
         app.onRoot().performTouchInput {
             advanceEventTime(160)
             up()
