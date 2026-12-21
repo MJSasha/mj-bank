@@ -38,8 +38,8 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
-    implementation("dev.mjbase:mj-foundation:0.1.0")
-    implementation("dev.mjbase:mj-ui:0.1.0")
+    implementation("dev.mjbase:mj-foundation:0.2.0")
+    implementation("dev.mjbase:mj-ui:0.2.0")
     implementation(platform("androidx.compose:compose-bom:2025.12.00"))
     implementation("androidx.activity:activity-compose:1.12.2")
     implementation("androidx.annotation:annotation-experimental:1.5.0")

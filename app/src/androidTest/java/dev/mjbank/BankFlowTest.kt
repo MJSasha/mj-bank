@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.math.BigDecimal
@@ -24,10 +25,33 @@ class BankFlowTest {
         app.waitUntil(8_000) { app.onAllNodesWithText(text(R.string.my_deposits)).fetchSemanticsNodes().isNotEmpty() }
         app.waitUntil(8_000) { app.onAllNodesWithTag("startup-banner").fetchSemanticsNodes().isEmpty() }
         app.onNodeWithText(text(R.string.first_deposit)).assertIsDisplayed()
+
+        val portfolioHeading = app.onNodeWithText(text(R.string.my_deposits))
+        val headingAtRest = portfolioHeading.getUnclippedBoundsInRoot().left
+        app.onRoot().performTouchInput {
+            down(center)
+            moveTo(center.copy(x = center.x - width * .10f), delayMillis = 160)
+        }
+        assertTrue(
+            "The portfolio should follow the pointer before release",
+            portfolioHeading.getUnclippedBoundsInRoot().left < headingAtRest,
+        )
+        app.onRoot().performTouchInput {
+            advanceEventTime(160)
+            up()
+        }
+        assertEquals(
+            "A short drag should return the portfolio to its original position",
+            headingAtRest,
+            portfolioHeading.getUnclippedBoundsInRoot().left,
+        )
+
         app.onNodeWithTag("bottom-navigation").performTouchInput { swipeLeft(width * .8f, width * .2f) }
         app.waitUntil(4_000) { app.onAllNodesWithText(text(R.string.review_debits)).fetchSemanticsNodes().isNotEmpty() }
         app.onNodeWithText(text(R.string.review_debits)).assertIsDisplayed()
-        app.onNodeWithTag("bottom-navigation").performTouchInput { swipeLeft(width * .8f, width * .2f) }
+        app.onRoot().performTouchInput {
+            swipe(start = center.copy(x = width * .8f), end = center.copy(x = width * .2f))
+        }
         app.waitUntil(4_000) { app.onAllNodesWithText(text(R.string.settings)).fetchSemanticsNodes().isNotEmpty() }
         app.onNodeWithText(text(R.string.settings)).assertIsDisplayed()
         app.onNodeWithContentDescription("Поиск вкладов").assertDoesNotExist()
