@@ -85,7 +85,7 @@ internal fun DepositScreens(
                     toCarousel -> DepositReturnMillis
                     else -> DepositDissolveMillis
                 }
-                if (fromCarousel || toCarousel) {
+                val fade = if (fromCarousel || toCarousel) {
                     // Shared layers render independently in the overlay. Only the surrounding content fades.
                     val exitDuration = duration * 2 / 5
                     fadeIn(tween(duration - exitDuration, delayMillis = exitDuration, easing = dissolveEasing)) togetherWith
@@ -94,6 +94,9 @@ internal fun DepositScreens(
                     fadeIn(tween(duration, easing = dissolveEasing)) togetherWith
                         fadeOut(tween(duration, easing = dissolveEasing))
                 }
+                // The scaffold already changes the viewport as the bottom bar enters or leaves.
+                // Only animate the shared card bounds and the content opacity inside it.
+                fade.using(null)
             },
         ) { screen ->
             val visibility = this

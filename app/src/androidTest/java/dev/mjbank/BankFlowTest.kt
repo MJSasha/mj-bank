@@ -117,6 +117,8 @@ class BankFlowTest {
         val middleDot = app.onNodeWithContentDescription(text(R.string.carousel_position, 2, 3))
         middleDot.performTouchInput { click(center) }.assertIsSelected()
         app.onNodeWithContentDescription(thirdPage).performClick().assertIsSelected()
+        val addButton = app.onNodeWithContentDescription(text(R.string.add_deposit))
+        val addButtonTop = addButton.getUnclippedBoundsInRoot().top
         val thirdDeposit = activeDeposits(Portfolio(app.activity.applicationContext).deposits)[2]
         app.onNode(hasText(thirdDeposit.terms.money) and hasAnyAncestor(hasTestTag("maturity-carousel")))
             .performScrollTo().performClick()
@@ -127,7 +129,20 @@ class BankFlowTest {
         app.onNodeWithText(text(R.string.reminders_off)).assertExists()
         app.onNodeWithContentDescription(text(R.string.back)).performClick()
         app.onNodeWithText(text(R.string.reminders_off)).assertExists()
-        app.onNodeWithContentDescription(text(R.string.back)).performClick()
+        app.mainClock.autoAdvance = false
+        try {
+            app.onNodeWithContentDescription(text(R.string.back)).performClick()
+            repeat(16) {
+                app.mainClock.advanceTimeByFrame()
+                if (app.onAllNodesWithContentDescription(text(R.string.add_deposit)).fetchSemanticsNodes().isNotEmpty()) {
+                    assertEquals("The portfolio header should stay still during the return", addButtonTop,
+                        addButton.getUnclippedBoundsInRoot().top)
+                }
+            }
+        } finally {
+            app.mainClock.autoAdvance = true
+        }
+        assertEquals(addButtonTop, addButton.getUnclippedBoundsInRoot().top)
         carouselIndicator.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, thirdPage))
 
         app.onNodeWithText(amount("450049.30")).performScrollTo().assertIsDisplayed()
