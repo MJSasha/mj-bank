@@ -13,7 +13,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,24 +20,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import dev.mjbase.foundation.MjDimensions
-import dev.mjbase.ui.MjBottomNavigation
+import dev.mjbase.ui.MjAppScaffold
+import dev.mjbase.ui.MjBoundedPane
 import dev.mjbase.ui.MjDefaults
 import dev.mjbase.ui.MjDestination
 import dev.mjbase.ui.mjColdStartupWindow
 import dev.mjbase.ui.mjDestinationSwipe
-import dev.mjbase.ui.rememberMjNavigationMotion
 import dev.mjbase.ui.updates.MjBackgroundUpdateJob
 import dev.mjbase.ui.updates.MjUpdateHost
 import dev.mjbase.ui.updates.MjUpdateManager
@@ -222,138 +220,126 @@ private fun BankApp(portfolio: Portfolio, updates: MjUpdateManager, startupVisib
         if (route != null) back() else selectPage("home")
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
-        val wide = maxWidth >= MjDefaults.compactWidth
-        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        val swipeEnabled = !wide && route == null && !imeVisible
-        val motion = rememberMjNavigationMotion(page, swipeEnabled, ::selectPage)
-        val gesture = if (swipeEnabled) {
-            Modifier.mjDestinationSwipe(destinations.map { it.id }, page, LocalLayoutDirection.current,
-                WindowInsets.systemGestures, motion.onSwipe)
-        } else Modifier
-        val wideDetail = wide && route?.startsWith("detail/") == true && page == "home"
+    @Composable fun Root(maturityCardMotion: @Composable (Deposit) -> DepositMotion = { DepositMotion.None }) {
+        holder.SaveableStateProvider(page) {
+            when (page) {
+                "home" -> PortfolioScreen(
+                    portfolio, today, ::addDeposit,
+                    open = { push("detail/${it.id}") },
+                    openMaturity = { push("detail/${it.id}", fromCarousel = true) },
+                    archive = { push("archive") },
+                    maturityCardMotion = maturityCardMotion,
+                )
+                "zenmoney" -> if (freedomEnabled) {
+                    FreedomScreen(sharedStatement, onStatementHandled, freedomDraft, { push("freedom") })
+                } else {
+                    ZenmoneyDisabledScreen { push("freedom") }
+                }
+                "settings" -> SettingsScreen(
+                    portfolio.theme, { push("theme") }, allowed, openNotificationSettings, updates,
+                    { push("defaults") }, { push("updates") }, { push("archive") }, freedomEnabled,
+                    zenmoney = { push("freedom") },
+                    storage = { push("storage") },
+                )
+            }
+        }
+    }
+    @Composable fun Details(current: String, depositMotion: DepositMotion = DepositMotion.None) {
+        holder.SaveableStateProvider(current) {
+            val destination = current.substringBefore('/')
+            val deposit = portfolio.deposits.find { it.id == current.substringAfter('/') }
+            when (destination) {
+                "new", "edit", "renew" -> DepositEditor(deposit.takeUnless { destination == "new" }, destination == "renew", portfolio, today, ::back) {
+                    val saved = if (destination == "new") portfolio.create(it) else it.also(portfolio::save)
+                    holder.removeState(current)
+                    stack = if (destination == "new") listOf("detail/${saved.id}") else stack.dropLast(1)
+                    if (saved.reminders.enabled && saved.reminders.days.isNotEmpty()) askNotifications()
+                }
+                "detail" -> if (deposit != null) {
+                    DepositDetail(deposit, today, ::back, { push("edit/${deposit.id}") }, { push("reminder/${deposit.id}") },
+                        { closing = true }, { push("renew/${deposit.id}") }, depositMotion)
+                    if (closing) CloseDialog(deposit, today, { closing = false }) {
+                        closing = false
+                        portfolio.save(deposit.copy(closed = it))
+                        stack.forEach(holder::removeState)
+                        stack = listOf("archive")
+                        savedPage = "home"
+                        carouselDetailRoute = null
+                    }
+                }
+                "reminder" -> if (deposit != null) ReminderEditor(stringResource(R.string.deposit), "${deposit.bank.name} · ${deposit.name}",
+                    deposit.reminders, deposit, ::back, allowed, openNotificationSettings) { value ->
+                    portfolio.save(deposit.copy(reminders = value, scheduleSince = java.time.Instant.now()))
+                    if (value.enabled && value.days.isNotEmpty()) askNotifications()
+                }
+                "defaults" -> ReminderEditor(stringResource(R.string.settings), stringResource(R.string.new_deposit_defaults), portfolio.defaults, null,
+                    ::back, allowed, openNotificationSettings) {
+                    portfolio.changeDefaults(it)
+                    if (it.enabled && it.days.isNotEmpty()) askNotifications()
+                }
+                "archive" -> DepositListScreen(stringResource(R.string.archive), portfolio.deposits.filter { it.closed != null }.sortedByDescending { it.closed },
+                    today, ::back, { push("detail/${it.id}") })
+                "theme" -> ThemeSettingsScreen(portfolio.theme, portfolio::changeTheme, ::back)
+                "updates" -> UpdateScreen(updates, ::back)
+                "storage" -> StorageSettingsScreen(::back)
+                "freedom" -> ZenmoneySettingsScreen(
+                    parent = stringResource(if (page == "settings") R.string.settings else R.string.review_debits),
+                    enabled = freedomEnabled,
+                    changeEnabled = {
+                        freedom.enabled = it
+                        freedomEnabled = it
+                    },
+                    onAccountChanged = freedomDraft::clearMatches,
+                    back = ::back,
+                )
+            }
+        }
+    }
 
-        @Composable fun Root(maturityCardMotion: @Composable (Deposit) -> DepositMotion = { DepositMotion.None }) {
-            holder.SaveableStateProvider(page) {
-                when (page) {
-                    "home" -> PortfolioScreen(
-                        portfolio, today, ::addDeposit,
-                        open = { push("detail/${it.id}") },
-                        openMaturity = { push("detail/${it.id}", fromCarousel = true) },
-                        archive = { push("archive") },
-                        maturityCardMotion = maturityCardMotion,
-                    )
-                    "zenmoney" -> if (freedomEnabled) {
-                        FreedomScreen(sharedStatement, onStatementHandled, freedomDraft, { push("freedom") })
-                    } else {
-                        ZenmoneyDisabledScreen { push("freedom") }
-                    }
-                    "settings" -> SettingsScreen(
-                        portfolio.theme, { push("theme") }, allowed, openNotificationSettings, updates,
-                        { push("defaults") }, { push("updates") }, { push("archive") }, freedomEnabled,
-                        zenmoney = { push("freedom") },
-                        storage = { push("storage") },
-                    )
-                }
-            }
-        }
-        @Composable fun Details(current: String, depositMotion: DepositMotion = DepositMotion.None) {
-            holder.SaveableStateProvider(current) {
-                val destination = current.substringBefore('/')
-                val deposit = portfolio.deposits.find { it.id == current.substringAfter('/') }
-                when (destination) {
-                    "new", "edit", "renew" -> DepositEditor(deposit.takeUnless { destination == "new" }, destination == "renew", portfolio, today, ::back) {
-                        val saved = if (destination == "new") portfolio.create(it) else it.also(portfolio::save)
-                        holder.removeState(current)
-                        stack = if (destination == "new") listOf("detail/${saved.id}") else stack.dropLast(1)
-                        if (saved.reminders.enabled && saved.reminders.days.isNotEmpty()) askNotifications()
-                    }
-                    "detail" -> if (deposit != null) {
-                        DepositDetail(deposit, today, ::back, { push("edit/${deposit.id}") }, { push("reminder/${deposit.id}") },
-                            { closing = true }, { push("renew/${deposit.id}") }, depositMotion)
-                        if (closing) CloseDialog(deposit, today, { closing = false }) {
-                            closing = false
-                            portfolio.save(deposit.copy(closed = it))
-                            stack.forEach(holder::removeState)
-                            stack = listOf("archive")
-                            savedPage = "home"
-                            carouselDetailRoute = null
-                        }
-                    }
-                    "reminder" -> if (deposit != null) ReminderEditor(stringResource(R.string.deposit), "${deposit.bank.name} · ${deposit.name}",
-                        deposit.reminders, deposit, ::back, allowed, openNotificationSettings) { value ->
-                        portfolio.save(deposit.copy(reminders = value, scheduleSince = java.time.Instant.now()))
-                        if (value.enabled && value.days.isNotEmpty()) askNotifications()
-                    }
-                    "defaults" -> ReminderEditor(stringResource(R.string.settings), stringResource(R.string.new_deposit_defaults), portfolio.defaults, null,
-                        ::back, allowed, openNotificationSettings) {
-                        portfolio.changeDefaults(it)
-                        if (it.enabled && it.days.isNotEmpty()) askNotifications()
-                    }
-                    "archive" -> DepositListScreen(stringResource(R.string.archive), portfolio.deposits.filter { it.closed != null }.sortedByDescending { it.closed },
-                        today, ::back, { push("detail/${it.id}") })
-                    "theme" -> ThemeSettingsScreen(portfolio.theme, portfolio::changeTheme, ::back)
-                    "updates" -> UpdateScreen(updates, ::back)
-                    "storage" -> StorageSettingsScreen(::back)
-                    "freedom" -> ZenmoneySettingsScreen(
-                        parent = stringResource(if (page == "settings") R.string.settings else R.string.review_debits),
-                        enabled = freedomEnabled,
-                        changeEnabled = {
-                            freedom.enabled = it
-                            freedomEnabled = it
-                        },
-                        onAccountChanged = freedomDraft::clearMatches,
-                        back = ::back,
-                    )
-                }
-            }
-        }
-        MjUpdateHost(updates, safeHome = !startupVisible && page == "home" && route == null &&
-            !imeVisible && request == null && !closing) { updateInput ->
-            Row(Modifier.fillMaxSize().then(updateInput)) {
-                if (wide) NavigationRail(containerColor = colors.surface) {
-                    destinations.forEach { destination ->
-                        NavigationRailItem(selected = destination.id == page, onClick = { selectPage(destination.id) },
-                            icon = { Icon(destination.icon, stringResource(destination.title)) })
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val allowRootSwipe = !startupVisible && !closing
+    val compact = LocalWindowInfo.current.containerDpSize.width < MjDefaults.compactWidth
+    // The scaffold handles content swipes. Its bottom bar sits outside that gesture region.
+    val navigationBarSwipe = if (compact && route == null && !imeVisible && allowRootSwipe) {
+        Modifier.mjDestinationSwipe(
+            destinations.map { it.id }, page, LocalLayoutDirection.current, WindowInsets.systemGestures,
+        ) { selectPage(it.destination) }
+    } else Modifier
+    MjUpdateHost(
+        updates,
+        safeHome = !startupVisible && page == "home" && route == null && !imeVisible && request == null && !closing,
+    ) { updateInput ->
+        MjAppScaffold(
+            destinations = destinations.map { MjDestination(it.id, stringResource(it.title), it.icon) },
+            active = page,
+            onSelect = ::selectPage,
+            modifier = updateInput.then(navigationBarSwipe),
+            navigationVisible = route == null,
+            swipeEnabled = allowRootSwipe,
+        ) { windowWidth ->
+            val wide = windowWidth >= MjDefaults.compactWidth
+            val wideDetail = wide && page == "home" && route?.startsWith("detail/") == true
+            val depositNavigation = !wide && page == "home" && ValueAnimator.areAnimatorsEnabled() &&
+                (route == null || route.startsWith("detail/") || route.startsWith("reminder/"))
+            when {
+                depositNavigation -> DepositScreens(
+                    route,
+                    carouselDetailRoute,
+                    portfolio = { cardMotion -> Root(cardMotion) },
+                    details = { screen, depositMotion -> Details(screen, depositMotion) },
+                )
+                wideDetail -> Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxHeight()) { Root() }
+                    VerticalDivider(color = colors.outline.copy(alpha = .32f))
+                    Box(Modifier.weight(1f).fillMaxHeight().screenEntrance(route)) {
+                        Details(requireNotNull(route))
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxHeight().then(gesture)) {
-                    val rootInset = if (!wide && !imeVisible) {
-                        Modifier.windowInsetsPadding(WindowInsets(bottom = 8.dp))
-                            .padding(bottom = MjDimensions.BOTTOM_NAVIGATION_HEIGHT_DP.dp)
-                    } else Modifier
-                    val depositNavigation = !wide && page == "home" && ValueAnimator.areAnimatorsEnabled() &&
-                        (route == null || route.startsWith("detail/") || route.startsWith("reminder/"))
-                    if (depositNavigation) {
-                        DepositScreens(
-                            route, carouselDetailRoute,
-                            portfolio = { cardMotion ->
-                                Box(Modifier.fillMaxSize().then(rootInset).then(motion.contentModifier)) { Root(cardMotion) }
-                            },
-                            details = { screen, depositMotion -> Details(screen, depositMotion) },
-                        )
-                    } else if (route == null || wideDetail) {
-                        Row(Modifier.fillMaxSize().then(rootInset)) {
-                            Box(Modifier.weight(1f).fillMaxHeight().then(motion.contentModifier)) { Root() }
-                            if (wideDetail) {
-                                VerticalDivider(color = colors.outline.copy(alpha = .32f))
-                                Box(Modifier.weight(1f).fillMaxHeight().screenEntrance(route)) { Details(requireNotNull(route)) }
-                            }
-                        }
-                    } else Box(Modifier.widthIn(max = 720.dp).fillMaxSize().align(Alignment.TopCenter).screenEntrance(route)) {
-                        Details(route)
-                    }
-                    if (!wide) {
-                        MjBottomNavigation(
-                            destinations.map { MjDestination(it.id, stringResource(it.title), it.icon) },
-                            page,
-                            motion.onSelect,
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                            swipeTarget = motion.swipeTarget,
-                            visible = route == null && !imeVisible,
-                        )
-                    }
-                }
+                route != null -> MjBoundedPane(
+                    modifier = Modifier.fillMaxHeight().screenEntrance(route),
+                    maxWidth = 720.dp,
+                ) { Details(route) }
+                else -> Root()
             }
         }
     }

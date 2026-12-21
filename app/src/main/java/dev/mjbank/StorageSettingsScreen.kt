@@ -15,7 +15,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.mjbase.ui.MjLoadingLayout
 import dev.mjbase.ui.MjPreferenceCard
+import dev.mjbase.ui.MjSkeleton
+import dev.mjbase.ui.MjSkeletonBlock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,7 +58,18 @@ internal fun StorageSettingsScreen(back: () -> Unit) {
             Heading(stringResource(R.string.storage_and_cache))
             StorageCard(stringResource(R.string.freedom_history_cache), Icons.Outlined.Storage) {
                 val size = usage?.let { Formatter.formatShortFileSize(context, it.bytes) }
-                Text(size ?: stringResource(R.string.loading), style = MaterialTheme.typography.headlineSmall)
+                MjLoadingLayout(
+                    loading = size == null,
+                    placeholder = {
+                        MjSkeleton(stringResource(R.string.loading)) {
+                            Box(Modifier.height(32.dp), contentAlignment = Alignment.CenterStart) {
+                                MjSkeletonBlock(Modifier.width(80.dp).height(20.dp))
+                            }
+                        }
+                    },
+                ) {
+                    Text(size.orEmpty(), style = MaterialTheme.typography.headlineSmall)
+                }
                 Hint(stringResource(R.string.freedom_history_sources))
                 OutlinedButton({ confirmClear = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     enabled = !working && usage?.canClear == true) {

@@ -141,6 +141,15 @@ class BankFlowTest {
 
         loadPdf.assertIsDisplayed()
         token.assertDoesNotExist()
+        app.onNodeWithText(text(R.string.all_dates)).performScrollTo().performClick()
+        app.onNodeWithText(text(R.string.last_month)).performClick()
+        val previousMonth = java.time.YearMonth.now().minusMonths(1)
+        val period = "${previousMonth.atDay(1).label("dd.MM.yyyy")} — ${previousMonth.atEndOfMonth().label("dd.MM.yyyy")}"
+        app.onNodeWithText(period).assertIsDisplayed()
+        app.onNodeWithContentDescription(text(R.string.deposits)).performClick()
+        syncTab.performClick()
+        app.onNodeWithText(period).performScrollTo().assertIsDisplayed()
+
         app.onNodeWithContentDescription(text(R.string.settings)).performClick()
         app.onNodeWithText(text(R.string.zenmoney)).performScrollTo().performClick()
         toggle.assertIsOn().performClick().assertIsOff()
