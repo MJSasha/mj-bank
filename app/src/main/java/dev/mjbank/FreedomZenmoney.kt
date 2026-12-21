@@ -8,6 +8,7 @@ import androidx.core.content.edit
 import java.io.IOException
 import java.math.BigDecimal
 import java.security.KeyStore
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import javax.crypto.Cipher
@@ -19,9 +20,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 private const val tokenAlias = "freedom_zenmoney_token"
+private const val categoryCacheKey = "expense_categories"
+private val categoryCacheTtlMillis = Duration.ofDays(1).toMillis()
+private val zenConnectionLock = Any()
 
 internal class FreedomConnection(context: Context) {
     private val prefs = context.getSharedPreferences("freedom_zenmoney", Context.MODE_PRIVATE)
@@ -32,13 +37,40 @@ internal class FreedomConnection(context: Context) {
 
     val hasToken get() = prefs.contains("token")
 
+    fun cachedExpenseCategories(): Map<String, ZenCategory>? {
+        val raw = prefs.getString(categoryCacheKey, null) ?: return null
+        return try {
+            val cache = JSONObject(raw)
+            val age = System.currentTimeMillis() - cache.getLong("savedAt")
+            if (age !in 0 until categoryCacheTtlMillis) return null
+            cache.getJSONArray("tags").objects().associate { it.getString("id") to it.zenCategory() }
+        } catch (_: JSONException) {
+            null
+        }
+    }
+
     fun loadAccounts(newToken: String = ""): ZenAccounts {
-        val token = newToken.ifEmpty { readToken().orEmpty() }
+        val savedToken = prefs.getString("token", null)
+        val token = newToken.ifEmpty { savedToken?.let(::decryptToken).orEmpty() }
         if (token.isEmpty() || token.any { it !in '!'..'~' } || token.length > 4096) {
             throw FreedomSyncError(R.string.zen_token_required)
         }
         return FreedomZenmoney(token).accounts().also {
-            if (newToken.isNotEmpty()) saveToken(token)
+            synchronized(zenConnectionLock) {
+                if (newToken.isNotEmpty() || savedToken == prefs.getString("token", null)) {
+                    val cache = JSONObject()
+                        .put("savedAt", System.currentTimeMillis())
+                        .put("tags", JSONArray(it.expenseCategories.map { (id, category) ->
+                            JSONObject().put("id", id).put("title", category.title)
+                                .put("parent", category.parentId).put("icon", category.icon)
+                                .put("picture", category.picture).put("color", category.color)
+                        }))
+                    prefs.edit {
+                        if (newToken.isNotEmpty()) putString("token", encryptToken(token))
+                        putString(categoryCacheKey, cache.toString())
+                    }
+                }
+            }
         }
     }
 
@@ -51,8 +83,9 @@ internal class FreedomConnection(context: Context) {
         return selected
     }
 
-    fun readToken(): String? {
-        val saved = prefs.getString("token", null) ?: return null
+    fun readToken(): String? = prefs.getString("token", null)?.let(::decryptToken)
+
+    private fun decryptToken(saved: String): String {
         val (iv, data) = saved.split(':', limit = 2)
         val key = keyStore().getKey(tokenAlias, null) as SecretKey
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -60,7 +93,7 @@ internal class FreedomConnection(context: Context) {
         return cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)).decodeToString()
     }
 
-    fun saveToken(token: String) {
+    private fun encryptToken(token: String): String {
         val key = keyStore().getKey(tokenAlias, null) as? SecretKey ?: KeyGenerator
             .getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
                 init(KeyGenParameterSpec.Builder(tokenAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
@@ -73,7 +106,7 @@ internal class FreedomConnection(context: Context) {
         cipher.init(Cipher.ENCRYPT_MODE, key)
         val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
         val data = Base64.encodeToString(cipher.doFinal(token.encodeToByteArray()), Base64.NO_WRAP)
-        prefs.edit { putString("token", "$iv:$data") }
+        return "$iv:$data"
     }
 
     private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

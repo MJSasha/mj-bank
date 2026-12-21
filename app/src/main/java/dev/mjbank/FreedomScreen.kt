@@ -82,6 +82,7 @@ internal fun FreedomScreen(
     val hasToken = connection.hasToken
     var accountId by remember { mutableStateOf(connection.accountId) }
     var accounts by remember { mutableStateOf<ZenAccounts?>(null) }
+    var cachedCategories by remember { mutableStateOf<Map<String, ZenCategory>?>(null) }
     var activePurchase by remember { mutableStateOf<String?>(null) }
     var reviewDuplicateRow by remember { mutableStateOf<String?>(null) }
     var candidateLimit by remember { mutableIntStateOf(5) }
@@ -162,8 +163,10 @@ internal fun FreedomScreen(
         error = null
         scope.launch {
             try {
+                cachedCategories = withContext(Dispatchers.IO) { connection.cachedExpenseCategories() }
                 val loaded = withContext(Dispatchers.IO) { connection.loadAccounts() }
                 accounts = loaded
+                cachedCategories = null
                 val selected = connection.resolveAccount(loaded, statement)
                 if (accountId != null && selected != accountId) draft.clearMatches()
                 accountId = selected
@@ -214,12 +217,13 @@ internal fun FreedomScreen(
         }
     ).sortedByDescending { it.date }
     val duplicateIndex = remember(accounts) { FreedomDuplicates(accounts?.expenses?.values.orEmpty()) }
-    val categoryHistory = remember(accounts) {
-        FreedomCategoryHistory(accounts?.expenses?.values.orEmpty(), accounts?.expenseCategories.orEmpty().mapValues { it.value.title })
+    val expenseCategories = accounts?.expenseCategories ?: cachedCategories
+    val categoryHistory = remember(accounts, expenseCategories) {
+        FreedomCategoryHistory(accounts?.expenses?.values.orEmpty(), expenseCategories.orEmpty().mapValues { it.value.title })
     }
     fun categoryFor(purchase: FreedomPurchase): FreedomCategoryChoice =
         purchase.attempt?.category ?: purchase.reviewCategory?.takeIf { choice ->
-            choice.id == null || accounts?.let { choice.id in it.expenseCategories } != false
+            choice.id == null || expenseCategories?.let { choice.id in it } != false
         } ?: categoryHistory.suggest(purchase)
             ?: FreedomCategoryChoice(null, FreedomCategorySource.Manual)
 
@@ -404,7 +408,7 @@ internal fun FreedomScreen(
                                             purchase.attempt?.let { it.statementId == null } == true
                                         ) duplicates(purchase, matchedRow) else emptyList()
                                         val category = categoryFor(purchase)
-                                        val categoryName = category.id?.let { accounts?.expenseCategories?.get(it)?.title ?: category.title }
+                                        val categoryName = category.id?.let { expenseCategories?.get(it)?.title ?: category.title }
                                         val debit = matchedRow?.let { "${it.amount.formatted()} ${it.currency}" }
                                         val original = "${purchase.original.value.formatted()} ${purchase.original.currency}"
                                         SyncPurchaseRow(
@@ -431,10 +435,10 @@ internal fun FreedomScreen(
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 if (category.id != null || purchase.merchant.isNotBlank()) {
                                                     if (debit != null && debit != original) Hint(stringResource(R.string.purchase_amount, original))
-                                                    FreedomCategoryControl(category, accounts?.expenseCategories.orEmpty(),
+                                                    FreedomCategoryControl(category, expenseCategories.orEmpty(),
                                                         enabled = attempt == null && !busy) { selected ->
                                                         inbox.setReviewCategory(purchase.id, selected,
-                                                            selected?.let { accounts?.expenseCategories?.get(it)?.title })
+                                                            selected?.let { expenseCategories?.get(it)?.title })
                                                     }
                                                 }
                                                 if (attempt != null) {
