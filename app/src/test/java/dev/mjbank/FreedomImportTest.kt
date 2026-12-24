@@ -113,6 +113,56 @@ class FreedomImportTest {
     }
 
     @Test
+    fun pairsKztConversionsAcrossLocalAndBankMidnight() {
+        val day = LocalDate.parse("2026-12-13")
+        val first = FreedomPurchase("push1", "First Store", FreedomAmount(BigDecimal("400"), "RSD"),
+            Instant.parse("2026-12-12T19:00:00Z").toEpochMilli(), day.minusDays(1))
+        val second = FreedomPurchase("push2", "Second Store", FreedomAmount(BigDecimal("424"), "RSD"),
+            Instant.parse("2026-12-13T19:00:00Z").toEpochMilli(), day)
+        val smaller = FreedomStatementDebit("111", day, BigDecimal("1700"), "KZT")
+        val larger = FreedomStatementDebit("112", day, BigDecimal("1722"), "KZT")
+        val unrelated = FreedomStatementDebit("113", day, BigDecimal("200"), "KZT")
+        val rates = mapOf("RSD" to 4.2, "KZT" to 1.0)
+        val expected = mapOf(first.id to smaller, second.id to larger)
+
+        // At 19:00 UTC the bank has rolled over to the following day, but the phone has not.
+        assertEquals(expected, freedomSuggestions(listOf(second, first), listOf(larger, unrelated, smaller), rates))
+        val beforeMidnight = second.copy(time = second.time - 1)
+        assertEquals(expected, freedomSuggestions(listOf(first, beforeMidnight), listOf(smaller, larger), rates))
+        assertEquals(expected, freedomSuggestions(listOf(first.copy(time = first.time - 1), beforeMidnight),
+            listOf(larger, smaller), rates))
+    }
+
+    @Test
+    fun leavesAmbiguousOrUnrelatedConversionsUnpaired() {
+        val day = LocalDate.parse("2026-12-13")
+        val first = FreedomPurchase("push1", "First Store", FreedomAmount(BigDecimal("400"), "RSD"),
+            Instant.parse("2026-12-12T20:00:00Z").toEpochMilli(), day.minusDays(1))
+        val second = FreedomPurchase("push2", "Second Store", FreedomAmount(BigDecimal("424"), "RSD"),
+            Instant.parse("2026-12-13T20:00:00Z").toEpochMilli(), day)
+        val smaller = FreedomStatementDebit("111", day, BigDecimal("1700"), "KZT")
+        val larger = FreedomStatementDebit("112", day, BigDecimal("1722"), "KZT")
+        val rates = mapOf("RSD" to 4.2, "KZT" to 1.0)
+        val none = emptyMap<String, FreedomStatementDebit>()
+
+        val purchases = listOf(first, second)
+        val rows = listOf(smaller, larger)
+        assertEquals(none, freedomSuggestions(purchases, listOf(smaller, larger.copy(date = day.plusDays(1))), rates))
+        assertEquals(none, freedomSuggestions(purchases + second.copy(id = "push3"), rows, rates))
+        assertEquals(none, freedomSuggestions(purchases, listOf(smaller, larger.copy(merchant = "Other")), rates))
+        assertEquals(none, freedomSuggestions(purchases, rows, emptyMap()))
+
+        // With 412 both assignments are within the 5% spread. With 430 neither is.
+        for (amount in listOf("412", "430")) {
+            val other = second.copy(original = FreedomAmount(BigDecimal(amount), "RSD"))
+            assertEquals(none, freedomSuggestions(listOf(first, other), rows, rates))
+        }
+        val yesterday = Instant.parse("2026-12-12T12:00:00Z").toEpochMilli()
+        assertEquals(none, freedomSuggestions(listOf(first.copy(time = yesterday),
+            second.copy(time = yesterday, date = first.date)), rows, rates))
+    }
+
+    @Test
     fun distinguishesExistingExpenseFromAmountOnlyAndOtherAccounts() {
         val localDay = LocalDate.parse("2026-12-12")
         val bankDay = localDay.plusDays(1)

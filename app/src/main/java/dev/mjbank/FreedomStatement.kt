@@ -171,23 +171,32 @@ internal fun freedomSuggestions(
         for ((candidates, group) in sharedCandidates) {
             if (candidates.size != 2 || group.size != 2) continue
             val (first, second) = group
-            val day = first.bankDay()
+            val (a, b) = candidates.toList()
             val currency = first.original.currency
-            if (day != second.bankDay() || currency != second.original.currency) continue
+            if (currency != second.original.currency || a.currency != b.currency || a.date != b.date) continue
             val anonymousConversions = candidates.all { row ->
-                claims[row.id] == 2 && row.date == day && row.currency != currency &&
+                claims[row.id] == 2 && row.currency != currency &&
                     row.originalAmount == null && row.merchant == null
             }
-            val (a, b) = candidates.toList()
-            if (!anonymousConversions || a.currency != b.currency) continue
+            if (!anonymousConversions) continue
+
+            // A statement day can be the phone's date for one push and the bank's for the other.
+            val day = a.date
+            val sameDay = group.all { it.date == day || it.bankDay() == day }
+            val nextDayPosting = a.currency == "KZT" && group.any { it.date == day } &&
+                group.any { it.date == day.minusDays(1) }
+            if (!sameDay && !nextDayPosting) continue
 
             // Both debits should imply nearly the same exchange rate for this currency pair.
             val direct = freedomRateSpread(first, a, second, b)
             val swapped = freedomRateSpread(first, b, second, a)
+            val best = minOf(direct, swapped)
+            val plausibleKzt = a.currency == "KZT" && best <= ln(1.05)
+            val onlyOnePlausible = plausibleKzt && maxOf(direct, swapped) > ln(1.05)
             val (firstRow, secondRow) = when {
-                minOf(direct, swapped) <= 0.01 && abs(direct - swapped) >= 0.02 ->
+                (best <= 0.01 || onlyOnePlausible) && abs(direct - swapped) >= 0.02 ->
                     if (direct < swapped) a to b else b to a
-                a.currency == "KZT" && minOf(direct, swapped) <= ln(1.05) &&
+                sameDay && plausibleKzt &&
                     abs(ln(a.amount.toDouble() / b.amount.toDouble())) <= ln(1.01) -> {
                     // Nearly equal KZT debits give similar scores. Use the order of the amounts
                     // when both purchases and both debits have a distinct smaller amount.
